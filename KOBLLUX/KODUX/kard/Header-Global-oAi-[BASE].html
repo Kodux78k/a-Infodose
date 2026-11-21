@@ -1778,52 +1778,45 @@
     };
 
     /* Arquétipo Ativo da Sessão/Voz (mutação ocorre exclusivamente no <body>) */
-    global.DualArch = {
-      list: ARCH_KEYS,
-      map: ARCHETYPES,
-      set(name, silent = false) {
-        const key = String(name || 'KOBLLUX').toUpperCase();
-        const valid = ARCHETYPES[key] ? key : 'KOBLLUX';
-        const cfg = ARCHETYPES[valid];
-        const body = getBody();
-
-        // Garante que o <html> NÃO receba mutação de data-arch
-        if (ROOT.hasAttribute('data-arch')) ROOT.removeAttribute('data-arch');
-
-        if (body) {
-          body.dataset.arch = valid.toLowerCase();
-          body.dataset.voiceArch = valid.toLowerCase();
-        } else {
-          // Caso seja chamado antes do <body> existir no parser, agenda para o DOMContentLoaded
-          window.addEventListener('DOMContentLoaded', () => {
-            const b = getBody();
-            if (b) {
-              b.dataset.arch = valid.toLowerCase();
-              b.dataset.voiceArch = valid.toLowerCase();
-              applyArchColors(valid);
-            }
-          }, { once: true });
-        }
-
-        applyArchColors(valid);
-
-        try { localStorage.setItem('di_activeArch', valid); } catch (_) {}
-        broadcastAllFrames();
-
-        if (!silent) KOBSonoro.transition(valid);
-
-        window.dispatchEvent(new CustomEvent('dual:arch-change', { detail: { arch: valid, config: cfg } }));
-        window.dispatchEvent(new CustomEvent('kob:arch', { detail: { arch: valid } }));
-        return valid;
-      },
-      next() {
-        const cur = getActiveArchKey();
-        const nextKey = ARCH_KEYS[(ARCH_KEYS.indexOf(cur) + 1) % ARCH_KEYS.length];
-        return this.set(nextKey);
-      },
-      get() { return getActiveArchKey(); }
+global.DualArch = {
+  set(name, silent = false) {
+    const key = String(name || 'KOBLLUX').toUpperCase();
+    const valid = ARCHETYPES[key] ? key : 'KOBLLUX';
+    const cfg = ARCHETYPES[valid];
+    const body = getBody();
+    
+    // 1) GARANTE que <html> nunca receba data-arch
+    //    (remove se algum script externo/iframe injetou)
+    if (ROOT.hasAttribute('data-arch')) ROOT.removeAttribute('data-arch');
+    if (ROOT.hasAttribute('data-voice-arch')) ROOT.removeAttribute('data-voice-arch');
+    
+    // 2) ESCREVE SOMENTE no <body>, usando os DOIS atributos
+    const applyToBody = (b) => {
+      if (!b) return;
+      b.dataset.arch = valid.toLowerCase(); // canônico
+      b.dataset.voiceArch = valid.toLowerCase(); // alias de voz
+      applyArchColors(valid); // tokens CSS no body
+      b.dataset.hue1 = String( /* ... */ ); // hues p/ KOBSonoro
+      b.dataset.hue2 = String( /* ... */ );
     };
-
+    
+    if (body) {
+      applyToBody(body);
+    } else {
+      window.addEventListener('DOMContentLoaded', () => applyToBody(getBody()), { once: true });
+    }
+    
+    try { localStorage.setItem('di_activeArch', valid); } catch (_) {}
+    broadcastAllFrames();
+    if (!silent) KOBSonoro.transition(valid);
+    
+    window.dispatchEvent(new CustomEvent('dual:arch-change', {
+      detail: { arch: valid, config: cfg, owner: 'body' } // <- marca o dono
+    }));
+    window.dispatchEvent(new CustomEvent('kob:arch', { detail: { arch: valid } }));
+    return valid;
+  }
+};
     global.DualTheme = {
       modes: THEMES,
       set(theme) {
