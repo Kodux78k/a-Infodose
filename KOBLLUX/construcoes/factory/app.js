@@ -1,0 +1,1 @@
+document.getElementById('mxd-factory').classList.add('is-open');
