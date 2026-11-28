@@ -1,0 +1,1811 @@
+  <script>
+    /* =========================================================================
+       1. TOASTER (window.toast) & SCROLL VERTICAL 200dvh
+       ========================================================================= */
+    (function () {
+      'use strict';
+      window.toast = function (msg) {
+        const wrap = document.getElementById('toasterWrap');
+        if (!wrap) return;
+        const el = document.createElement('div');
+        el.className = 'toaster';
+        el.textContent = String(msg || '');
+        wrap.appendChild(el);
+        requestAnimationFrame(() => el.classList.add('show'));
+        setTimeout(() => {
+          el.classList.remove('show');
+          setTimeout(() => el.remove(), 240);
+        }, 2200);
+      };
+
+      window.scrollWarpTo = function (sectionIndex) {
+        const vp = document.getElementById('warpScroll');
+        if (!vp) return;
+        vp.scrollTo({ top: sectionIndex > 0 ? vp.clientHeight : 0, behavior: 'smooth' });
+      };
+    })();
+
+    /* =========================================================================
+       2. KOB-BUS & CLICK-TO-SPEECH (TTS)
+       ========================================================================= */
+    (function (global) {
+      'use strict';
+      const STATE = { enabled: false, lastText: '', lastTime: 0 };
+
+      function isTTSDotActive() {
+        const dot = document.getElementById('tts-dot');
+        if (dot && dot.hasAttribute('data-tts-active')) return dot.dataset.ttsActive === 'true';
+        return document.documentElement.dataset.tts === 'on';
+      }
+
+      function pickBestVoice(voices, archKey) {
+        if (!voices || !voices.length) return null;
+        const A = global.ARCHETYPES?.[archKey];
+        const ptVoices = voices.filter(v => /pt[-_]?BR|pt/i.test(v.lang));
+        const pool = ptVoices.length ? ptVoices : voices;
+        if (A?.v) {
+          const byName = voices.find(v => v.name.toLowerCase().includes(A.v.toLowerCase()));
+          if (byName) return byName;
+        }
+        return pool[0] || null;
+      }
+
+      function speak(text, meta = {}) {
+        if (!isTTSDotActive() && !meta.force) return false;
+        const clean = String(text || '').replace(/\s+/g, ' ').trim();
+        if (clean.length < 2) return false;
+        const now = Date.now();
+        if (clean === STATE.lastText && now - STATE.lastTime < 180) return false;
+        STATE.lastText = clean;
+        STATE.lastTime = now;
+
+        if (!global.speechSynthesis) return false;
+        try {
+          global.speechSynthesis.cancel();
+          const u = new SpeechSynthesisUtterance(clean);
+          const archKey = meta.arch || global.KOB_SONETO_ARCH || 'KOBLLUX';
+          const spec = global.getArchSpec?.(archKey);
+          u.lang = spec?.l || 'pt-BR';
+          u.pitch = Number(spec?.voice?.pitch) || 1.0;
+          u.rate = Number(spec?.voice?.rate) || 1.0;
+          const chosen = pickBestVoice(global.speechSynthesis.getVoices(), archKey);
+          if (chosen) u.voice = chosen;
+          global.speechSynthesis.speak(u);
+          return true;
+        } catch (_) {
+          return false;
+        }
+      }
+
+      function stop() {
+        try { global.speechSynthesis?.cancel(); } catch (_) {}
+      }
+
+      document.addEventListener('click', event => {
+        if (!isTTSDotActive()) return;
+        const el = event.target;
+        if (el.closest?.('[data-tts-ignore],#main-header,#drawerProfile,#dev-panel,input,textarea,select,button')) return;
+        const text = (el.innerText || el.textContent || el.getAttribute?.('aria-label') || '').trim();
+        if (text) speak(text);
+      }, true);
+
+      global.KOBBus = {
+        speak,
+        stop,
+        setEnabled(val) {
+          STATE.enabled = Boolean(val);
+          if (!STATE.enabled) stop();
+        },
+        isEnabled: isTTSDotActive
+      };
+    })(window);
+
+    /* =========================================================================
+       3. MOTOR DE ARQUÉTIPOS, TEMAS SOLARES, SFX (Tone.js) & IDENTIDADE
+       ========================================================================= */
+    (function () {
+      'use strict';
+
+      const ROOT = document.documentElement;
+      const BODY = document.body;
+      const META_COLOR = document.getElementById('metaThemeColor');
+      const ARCH_BTN = document.getElementById('kob-soneto-arch-btn');
+      const ARCH_BADGE = document.getElementById('kob-arch-badge');
+      const BRAND_TRIGGER = document.getElementById('brand-user-trigger');
+      const BRAND_USER = document.getElementById('brand-user-name');
+      const SFX_DOT = document.getElementById('sfx-dot');
+      const TTS_DOT = document.getElementById('tts-dot');
+      const THEME_DOT = document.getElementById('theme-dot');
+
+      const MODES = ['night', 'day', 'sunset'];
+      const THEME_META = {
+        night: {
+          label: 'Night',
+          metaColor: '#0b1020',
+          svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>'
+        },
+        day: {
+          label: 'Day',
+          metaColor: '#f2f8ff',
+          svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2"></path><path d="M12 20v2"></path><path d="m4.93 4.93 1.41 1.41"></path><path d="m17.66 17.66 1.41 1.41"></path><path d="M2 12h2"></path><path d="M20 12h2"></path><path d="m6.34 17.66-1.41 1.41"></path><path d="m19.07 4.93-1.41 1.41"></path></svg>'
+        },
+        sunset: {
+          label: 'Sunset',
+          metaColor: '#4c1d95',
+          svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;"><path d="M12 10V2"></path><path d="m4.93 10.93 1.41 1.41"></path><path d="M2 18h2"></path><path d="M20 18h2"></path><path d="m19.07 10.93-1.41 1.41"></path><path d="M22 22H2"></path><path d="m8 6 4-4 4 4"></path><path d="M16 18a4 4 0 0 0-8 0"></path></svg>'
+        }
+      };
+
+      const TTS_ICONS = {
+        on: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>',
+        off: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line></svg>'
+      };
+
+      const SFX_ICONS = {
+        on: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg>',
+        off: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><line x1="2" y1="2" x2="22" y2="22"></line></svg>'
+      };
+
+      const SND = { enabled: true, started: false, initPromise: null, synths: {}, reverb: null, delay: null, limiter: null };
+      const KOBSonoro = (window.KOBSonoro = window.KOBSonoro || {});
+
+      function isSFXEnabled() { return SND.enabled && ROOT.dataset.sfx !== 'off'; }
+
+      async function ensureAudio() {
+        if (!isSFXEnabled() || typeof Tone === 'undefined') return false;
+        try { if (Tone.context && Tone.context.state !== 'running') await Tone.start(); } catch (_) {}
+        if (SND.started && SND.synths.lead) return true;
+        if (SND.initPromise) return SND.initPromise;
+
+        SND.initPromise = (async () => {
+          try {
+            const lim = new Tone.Limiter(-2).toDestination();
+            SND.limiter = lim;
+            SND.reverb = new Tone.Reverb({ decay: 3.2, wet: 0.38 }).connect(lim);
+            SND.delay = new Tone.FeedbackDelay('8n', 0.24).connect(SND.reverb);
+
+            ['sine', 'triangle', 'fatsine'].forEach(type => {
+              SND.synths[type] = new Tone.PolySynth(Tone.Synth, {
+                oscillator: type === 'fatsine' ? { type: 'fatsine', count: 3, spread: 18 } : { type },
+                envelope: { attack: 0.02, decay: 0.30, sustain: 0.22, release: 1.2 }
+              }).connect(SND.delay);
+              SND.synths[type].volume.value = -8;
+            });
+            SND.synths.lead = SND.synths.triangle;
+            SND.synths.bubble = new Tone.Synth({
+              oscillator: { type: 'sine' },
+              envelope: { attack: 0.01, decay: 0.14, sustain: 0, release: 0.2 }
+            }).connect(SND.reverb);
+            SND.synths.crystal = new Tone.PolySynth(Tone.FMSynth, {
+              harmonicity: 3, modulationIndex: 6,
+              envelope: { attack: 0.005, decay: 0.35, sustain: 0, release: 1.1 }
+            }).connect(SND.reverb);
+            SND.synths.portal = new Tone.Synth({
+              oscillator: { type: 'sine' },
+              envelope: { attack: 0.08, decay: 0.26, sustain: 0.12, release: 0.6 }
+            }).connect(SND.delay);
+
+            SND.started = true;
+            return true;
+          } catch (_) {
+            SND.initPromise = null;
+            return false;
+          }
+        })();
+        return SND.initPromise;
+      }
+
+      function mtof(m) { return 440 * Math.pow(2, (m - 69) / 12); }
+
+      KOBSonoro.sfx = async function (desc) {
+        if (!isSFXEnabled() || !(await ensureAudio())) return false;
+        const d = String(desc || '').toLowerCase();
+        const now = Tone.now();
+        const uHash = getUserHash();
+        const f1 = 200 + (uHash.h1 / 360) * 700;
+        const f2 = 200 + (uHash.h2 / 360) * 700;
+        try {
+          if (/cristal|crystal/.test(d)) {
+            [f1, f1 * 1.5, f1 * 2].forEach((f, i) => SND.synths.crystal.triggerAttackRelease(f, 0.25, now + i * 0.045));
+          } else if (/portal|swoosh/.test(d)) {
+            SND.synths.portal.frequency.setValueAtTime(f1 * 0.75, now);
+            SND.synths.portal.frequency.exponentialRampToValueAtTime(f2 * 1.5, now + 0.3);
+            SND.synths.portal.triggerAttackRelease('A3', 0.25, now);
+          } else {
+            SND.synths.bubble.triggerAttackRelease(f2 * 0.95, 0.09, now);
+            SND.synths.bubble.triggerAttackRelease(f2 * 1.4, 0.09, now + 0.07);
+          }
+          return true;
+        } catch (_) { return false; }
+      };
+
+      const ARCHETYPES = {
+        KOBLLUX:  { n:'KOBLLUX',  v:'Luciana', l:'pt-BR', r:0.98, p:0.98, c1:'#22D3EE', c2:'#0E7C9E', label:'Núcleo · Simbiótico',     sig:[57,[0,3,7,10,14,10],0.15,0.09,'triangle'] },
+        ATLAS:    { n:'ATLAS',    v:'Daniel',  l:'en-US', r:1.02, p:1.39, c1:'#78E3FF', c2:'#B978FF', label:'Barítono · Estrutural',   sig:[57,[0,4,7,12,7,4],0.12,0.09,'fatsine'] },
+        NOVA:     { n:'NOVA',     v:'Luciana', l:'pt-BR', r:1.06, p:1.34, c1:'#FF6FB5', c2:'#FFB347', label:'Soprano · Radiante',      sig:[57,[0,7,11,16,11],0.15,0.08,'sine'] },
+        VITALIS:  { n:'VITALIS',  v:'Rocko',   l:'pt-BR', r:0.96, p:1.42, c1:'#00F5A0', c2:'#45B7D1', label:'Dinâmico · Vital',        sig:[57,[0,7,4,0,-5],0.10,0.05,'triangle'] },
+        PULSE:    { n:'PULSE',    v:'Reed',    l:'pt-BR', r:1.00, p:1.78, c1:'#A259FF', c2:'#D4A5A5', label:'Rítmico · Empático',      sig:[45,[0,3,7,10,7,3],0.12,0.06,'triangle'] },
+        ARTEMIS:  { n:'ARTEMIS',  v:'Paulina', l:'es-MX', r:1.00, p:1.23, c1:'#FFD93D', c2:'#FF9F1C', label:'Preciso · Explorador',    sig:[45,[0,3,7,12,15],0.14,0.08,'sine'] },
+        SERENA:   { n:'SERENA',   v:'Joana',   l:'pt-BR', r:0.92, p:0.90, c1:'#B8E1FF', c2:'#A0B9FF', label:'Suave · Harmônico',       sig:[57,[0,4,9,14,9,4],0.16,0.10,'sine'] },
+        KAOS:     { n:'KAOS',     v:'Rocko',   l:'pt-BR', r:1.28, p:0.67, c1:'#FF5C8A', c2:'#B624FF', label:'Intenso · Disruptivo',    sig:[33,[0,1,3,8,3,1,0],0.09,0.04,'fatsine'] },
+        GENUS:    { n:'GENUS',    v:'Reed',    l:'pt-BR', r:0.98, p:1.20, c1:'#95E1D3', c2:'#F38181', label:'Analítico · Artesão',     sig:[45,[0,3,7,8,7,3],0.13,0.08,'sine'] },
+        LUMINE:   { n:'LUMINE',   v:'Flo',     l:'fr-FR', r:1.03, p:1.87, c1:'#F9F3B2', c2:'#FFE69B', label:'Cristalino · Luz',        sig:[57,[0,4,9,12,16,12],0.11,0.06,'triangle'] },
+        SOLUS:    { n:'SOLUS',    v:'Satu',    l:'fi-FI', r:0.90, p:0.58, c1:'#FFB347', c2:'#FF8C42', label:'Profundo · Contemplativo', sig:[45,[0,2,7,2,-5],0.20,0.14,'sine'] },
+        RHEA:     { n:'RHEA',     v:'Alice',   l:'it-IT', r:1.02, p:1.44, c1:'#B5EAEA', c2:'#80B3FF', label:'Fluido · Ancestral',      sig:[57,[0,5,7,12,7,5,0],0.13,0.09,'sine'] },
+        AION:     { n:'AION',     v:'Milena',  l:'ru-RU', r:1.07, p:1.08, c1:'#C79AFF', c2:'#9F7AFF', label:'Atemporal · Oráculo',     sig:[45,[0,3,8,12,8,3],0.14,0.09,'fatsine'] },
+        KODUX:    { n:'KODUX',    v:'Rocko',   l:'pt-BR', r:1.00, p:0.92, c1:'#F97316', c2:'#FB923C', label:'Arquiteto · Código',      sig:[33,[0,3,6,3,0,-5],0.10,0.05,'triangle'] },
+        BLLUE:    { n:'BLLUE',    v:'Zuzana',  l:'cs-CZ', r:0.94, p:1.69, c1:'#3AB6FF', c2:'#B8E1FF', label:'Etéreo · Oceânico',       sig:[45,[0,3,7,6,3,0],0.12,0.07,'triangle'] },
+        JESUS:    { n:'JESUS',    v:'Sara',    l:'da-DK', r:1.09, p:0.88, c1:'#FFD700', c2:'#FFB84D', label:'Sereno · Logos',          sig:[57,[0,7,12,19,12],0.22,0.16,'sine'] },
+        INFODOSE: { n:'INFODOSE', v:'Luciana', l:'pt-BR', r:1.06, p:0.96, c1:'#22C55E', c2:'#166534', label:'Síntese · Pulso Rápido',  sig:[57,[0,2,5,7,9,12,9],0.11,0.06,'sine'] }
+      };
+
+      const ARCH_LIST = Object.keys(ARCHETYPES);
+      window.ARCHETYPES = ARCHETYPES;
+      window.ARCH_LIST = ARCH_LIST;
+      window.KOB_SONETO_ARCH = 'KOBLLUX';
+
+      function hslToHex(h, s, l) {
+        s /= 100; l /= 100;
+        const k = n => (n + h / 30) % 12;
+        const a = s * Math.min(l, 1 - l);
+        const f = n => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+        const toHex = x => Math.round(x * 255).toString(16).padStart(2, '0');
+        return `#${toHex(f(0))}${toHex(f(8))}${toHex(f(4))}`;
+      }
+
+      function getUserHash() {
+        let storedUser = '';
+        try { storedUser = localStorage.getItem('di_userName') || ''; } catch (_) {}
+        const clean = String(storedUser || ROOT.dataset.diName || 'Convidado').trim() || 'Convidado';
+        let seed = 0;
+        for (let i = 0; i < clean.length; i++) seed += clean.charCodeAt(i);
+        const h1 = seed % 360;
+        const h2 = (seed * 37) % 360;
+        return { name: clean, seed, h1, h2, hex1: hslToHex(h1, 90, 60), hex2: hslToHex(h2, 86, 52) };
+      }
+      window.getUserHash = getUserHash;
+
+      function getArchSpec(archKey) {
+        const upper = String(archKey || window.KOB_SONETO_ARCH || 'KOBLLUX').toUpperCase();
+        if (upper === 'USER') {
+          const u = getUserHash();
+          const pitch = Number((0.92 + (u.seed % 25) / 100).toFixed(2));
+          const rate = Number((0.96 + (u.seed % 14) / 100).toFixed(2));
+          return {
+            n: u.name, c1: u.hex1, c2: u.hex2, v: 'Luciana', l: 'pt-BR',
+            sig: [52 + (u.seed % 10), [0, 4, 7, 11, 14, 11], 0.14, 0.08, 'fatsine'],
+            voice: { pitch, rate, label: `Hash #${u.seed} · P:${pitch} R:${rate}` }
+          };
+        }
+        const A = ARCHETYPES[upper] || ARCHETYPES.KOBLLUX;
+        return {
+          n: A.n, c1: A.c1, c2: A.c2, sig: A.sig, v: A.v, l: A.l,
+          voice: { pitch: A.p, rate: A.r, label: A.label }
+        };
+      }
+      window.getArchSpec = getArchSpec;
+
+      function hexToRgb(h) {
+        h = String(h).replace('#', '');
+        if (h.length === 3) h = h.split('').map(c => c + c).join('');
+        return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+      }
+      function mix(a, b, t) {
+        const A = hexToRgb(a), B = hexToRgb(b);
+        return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, '0')).join('');
+      }
+
+      KOBSonoro.transition = async function (arch) {
+        if (!isSFXEnabled() || !(await ensureAudio())) return false;
+        const spec = getArchSpec(arch);
+        const sig = spec.sig;
+        const voice = SND.synths[sig[4]] || SND.synths.triangle;
+        if (!voice) return false;
+        let t = Tone.now() + 0.03;
+        sig[1].forEach(off => {
+          voice.triggerAttackRelease(mtof(sig[0] + off), sig[2], t);
+          t += sig[3];
+        });
+        return true;
+      };
+
+      function applyArchVisuals(archKey) {
+        const key = String(archKey || 'KOBLLUX').toUpperCase();
+        const A = getArchSpec(key);
+        const uHash = getUserHash();
+
+        const userC1 = `hsl(${uHash.h1}, 90%, 60%)`;
+        const userC2 = `hsl(${uHash.h2}, 86%, 50%)`;
+        const archBorder = mix(A.c1, A.c2, 0.45);
+
+        ROOT.style.setProperty('--kob-L-primary', A.c1);
+        ROOT.style.setProperty('--kob-L-secondary', archBorder);
+        ROOT.style.setProperty('--kob-L-a1', A.c1);
+        ROOT.style.setProperty('--kob-L-a2', A.c2);
+        ROOT.style.setProperty('--kob-voice-primary', A.c1);
+        ROOT.style.setProperty('--kob-voice-secondary', A.c2);
+        ROOT.style.setProperty('--arch-primary', A.c1);
+        ROOT.style.setProperty('--arch-secondary', archBorder);
+        ROOT.style.setProperty('--active-color', A.c1);
+
+        ROOT.style.setProperty('--kob-hash-c1', userC1);
+        ROOT.style.setProperty('--kob-hash-c2', userC2);
+        ROOT.style.setProperty('--user-primary', userC1);
+        ROOT.style.setProperty('--user-secondary', userC2);
+
+        const userNameForHtml = (uHash.name || 'convidado').trim() || 'convidado';
+        ROOT.setAttribute('data-arch', userNameForHtml.toLowerCase());
+        ROOT.setAttribute('data-di-name', userNameForHtml);
+
+        if (BODY) {
+          BODY.setAttribute('data-arch', key.toLowerCase());
+          BODY.dataset.arch = key.toLowerCase();
+        }
+
+        if (BRAND_USER) BRAND_USER.textContent = uHash.name;
+        if (ARCH_BADGE) ARCH_BADGE.textContent = A.n;
+        if (ARCH_BTN) {
+          ARCH_BTN.style.setProperty('--user-c1', userC1);
+          ARCH_BTN.style.setProperty('--user-c2', userC2);
+          ARCH_BTN.style.setProperty('--arch-border', archBorder);
+        }
+
+        /* Sincroniza Fusion Card e Cockpit Solar */
+        const cardUser = document.getElementById('cardUserName');
+        const cardBrand = document.getElementById('cardArchBrand');
+        const cardTopPill = document.getElementById('cardTopArchPill');
+        const smallBadge = document.getElementById('smallArchBadge');
+        const hashBadge = document.getElementById('activationHashBadge');
+        const cockpitArch = document.getElementById('cockpitArchSelect');
+        const cockpitVoiceInfo = document.getElementById('cockpitVoiceInfo');
+        const cockpitSub = document.getElementById('cockpitSub');
+
+        if (cardUser) cardUser.textContent = uHash.name;
+        if (cardBrand) cardBrand.textContent = A.n;
+        if (cardTopPill) cardTopPill.textContent = `△ ${A.n}`;
+        if (smallBadge) smallBadge.textContent = A.n;
+        if (hashBadge) hashBadge.textContent = `#${uHash.seed} · ${A.n}`;
+        if (cockpitArch && cockpitArch.value !== key) cockpitArch.value = key;
+        if (cockpitVoiceInfo && A.voice) {
+          cockpitVoiceInfo.textContent = `🎙 ${A.v} (${A.l}) · P:${A.voice.pitch} R:${A.voice.rate} — ${A.voice.label}`;
+        }
+        if (cockpitSub) cockpitSub.textContent = `${A.n} · ${uHash.name.toUpperCase()}`;
+
+        window.dispatchEvent(new CustomEvent('kob:arch', { detail: { arch: key, name: A.n } }));
+      }
+      window.applyArchVisuals = applyArchVisuals;
+
+      function setArch(name, opts = {}) {
+        const upper = String(name || 'KOBLLUX').toUpperCase();
+        const key = upper === 'USER' || ARCHETYPES[upper] ? upper : 'KOBLLUX';
+        const archObj = getArchSpec(key);
+        window.KOB_SONETO_ARCH = key;
+        try { localStorage.setItem('di_arch', key); } catch (_) {}
+        applyArchVisuals(key);
+
+        if (!opts.silent) {
+          KOBSonoro.transition(key);
+          if (opts.speakName && window.KOBBus?.isEnabled()) {
+            window.KOBBus.speak(archObj.n, { arch: key });
+          }
+        }
+        return key;
+      }
+      window.applyArch = (name, speakName = false) => setArch(name, { silent: false, speakName });
+
+      function nextArch(speakName = false) {
+        const current = window.KOB_SONETO_ARCH;
+        const idx = current === 'USER' ? -1 : ARCH_LIST.indexOf(current);
+        const next = ARCH_LIST[(idx + 1) % ARCH_LIST.length];
+        setArch(next, { silent: false, speakName });
+        window.toast?.(`◐ ${getArchSpec(next).n}`);
+        return next;
+      }
+
+      function normalizeTheme(t) {
+        const low = String(t || '').toLowerCase();
+        return MODES.includes(low) ? low : 'night';
+      }
+
+      function applyTheme(theme, playSound = false) {
+        const nextTheme = normalizeTheme(theme);
+        const meta = THEME_META[nextTheme];
+        ROOT.setAttribute('data-theme', nextTheme);
+        ROOT.dataset.theme = nextTheme;
+        if (BODY) {
+          BODY.setAttribute('data-mode', nextTheme);
+          BODY.dataset.mode = nextTheme;
+        }
+        if (META_COLOR) META_COLOR.setAttribute('content', meta.metaColor);
+        if (THEME_DOT) {
+          THEME_DOT.innerHTML = meta.svg;
+          THEME_DOT.dataset.theme = nextTheme;
+          THEME_DOT.setAttribute('title', 'Tema: ' + meta.label);
+        }
+        document.querySelectorAll('.card-theme-dot').forEach(btn => {
+          btn.innerHTML = meta.svg;
+          btn.dataset.theme = nextTheme;
+        });
+        document.querySelectorAll('[data-set-theme]').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.setTheme === nextTheme);
+        });
+        try { localStorage.setItem('di_theme', nextTheme); } catch (_) {}
+        if (playSound) KOBSonoro.sfx('cristal');
+        return nextTheme;
+      }
+
+      window.DualTheme = {
+        set: t => applyTheme(t, true),
+        toggle: () => {
+          const cur = normalizeTheme(ROOT.dataset.theme);
+          return applyTheme(MODES[(MODES.indexOf(cur) + 1) % MODES.length], true);
+        }
+      };
+
+      function applyTTS(enabled) {
+        const isOn = Boolean(enabled);
+        ROOT.dataset.tts = isOn ? 'on' : 'off';
+        if (TTS_DOT) {
+          TTS_DOT.innerHTML = isOn ? TTS_ICONS.on : TTS_ICONS.off;
+          TTS_DOT.dataset.ttsActive = String(isOn);
+          TTS_DOT.setAttribute('aria-pressed', String(isOn));
+          TTS_DOT.setAttribute('title', isOn ? 'Click-to-Speech: ATIVO' : 'Click-to-Speech: OFF');
+        }
+        document.querySelectorAll('.card-tts-dot').forEach(btn => {
+          btn.innerHTML = isOn ? TTS_ICONS.on : TTS_ICONS.off;
+          btn.dataset.ttsActive = String(isOn);
+        });
+        window.KOBBus?.setEnabled(isOn);
+        try { localStorage.setItem('di_ttsEnabled', String(isOn)); } catch (_) {}
+      }
+
+      function applySFX(enabled) {
+        const isOn = Boolean(enabled);
+        SND.enabled = isOn;
+        ROOT.dataset.sfx = isOn ? 'on' : 'off';
+        if (SFX_DOT) {
+          SFX_DOT.innerHTML = isOn ? SFX_ICONS.on : SFX_ICONS.off;
+          SFX_DOT.dataset.sfxActive = String(isOn);
+          SFX_DOT.setAttribute('aria-pressed', String(isOn));
+          SFX_DOT.setAttribute('title', isOn ? 'SFX Sonoro: ATIVO' : 'SFX Sonoro: OFF');
+        }
+        document.querySelectorAll('.card-sfx-dot').forEach(btn => {
+          btn.innerHTML = isOn ? SFX_ICONS.on : SFX_ICONS.off;
+          btn.dataset.sfxActive = String(isOn);
+        });
+        if (isOn) KOBSonoro.sfx('bubble');
+        try { localStorage.setItem('di_sfxEnabled', String(isOn)); } catch (_) {}
+      }
+
+      BRAND_TRIGGER?.addEventListener('click', e => {
+        e.stopPropagation();
+        if (window.KOB_SONETO_ARCH === 'USER') nextArch(true);
+        else {
+          setArch('USER', { silent: false, speakName: true });
+          window.toast?.(`◈ ${getUserHash().name}`);
+        }
+      });
+
+      ARCH_BADGE?.addEventListener('click', e => {
+        e.stopPropagation();
+        nextArch(true);
+      });
+
+      if (ARCH_BTN) {
+        let pressTimer = null;
+        let longPressed = false;
+        ARCH_BTN.addEventListener('pointerdown', e => {
+          if (e.button !== undefined && e.button !== 0) return;
+          longPressed = false;
+          clearTimeout(pressTimer);
+          pressTimer = setTimeout(() => {
+            longPressed = true;
+            KOBSonoro.sfx('portal');
+            window.openCockpitSolar?.();
+          }, 550);
+        });
+        const cancel = () => clearTimeout(pressTimer);
+        ARCH_BTN.addEventListener('pointerup', cancel);
+        ARCH_BTN.addEventListener('pointerleave', cancel);
+        ARCH_BTN.addEventListener('pointercancel', cancel);
+        ARCH_BTN.addEventListener('click', e => {
+          e.stopPropagation();
+          if (longPressed) { longPressed = false; return; }
+          nextArch(false);
+        });
+      }
+
+      document.getElementById('cockpit-dot')?.addEventListener('click', e => {
+        e.stopPropagation();
+        KOBSonoro.sfx('portal');
+        window.openCockpitSolar?.();
+      });
+
+      SFX_DOT?.addEventListener('click', e => {
+        e.stopPropagation();
+        applySFX(ROOT.dataset.sfx !== 'on');
+      });
+
+      TTS_DOT?.addEventListener('click', e => {
+        e.stopPropagation();
+        const next = TTS_DOT.dataset.ttsActive !== 'true';
+        applyTTS(next);
+        window.toast?.(next ? '🎙 Voz TTS: ATIVA' : '🔇 Voz TTS: OFF');
+      });
+
+      THEME_DOT?.addEventListener('click', e => {
+        e.stopPropagation();
+        const t = window.DualTheme.toggle();
+        window.toast?.(`☀ Tema: ${t.toUpperCase()}`);
+      });
+
+      document.addEventListener('click', event => {
+        const btn = event.target.closest('[data-card-action]');
+        if (!btn) return;
+        event.stopPropagation();
+        const act = btn.dataset.cardAction;
+        if (act === 'cycle-arch') nextArch(true);
+        else if (act === 'toggle-sfx') applySFX(ROOT.dataset.sfx !== 'on');
+        else if (act === 'toggle-tts') {
+          const next = TTS_DOT.dataset.ttsActive !== 'true';
+          applyTTS(next);
+          window.toast?.(next ? '🎙 Voz TTS: ATIVA' : '🔇 Voz TTS: OFF');
+        }
+        else if (act === 'cycle-theme') window.DualTheme.toggle();
+        else if (act === 'cycle-mode') window.FusionCard?.cycle();
+      });
+
+      let savedTheme = 'night';
+      let savedArch = 'KOBLLUX';
+      let savedTTS = false;
+      let savedSFX = true;
+      try {
+        savedTheme = localStorage.getItem('di_theme') || 'night';
+        savedArch = (localStorage.getItem('di_arch') || 'KOBLLUX').toUpperCase();
+        savedTTS = localStorage.getItem('di_ttsEnabled') === 'true';
+        savedSFX = localStorage.getItem('di_sfxEnabled') !== 'false';
+      } catch (_) {}
+
+      applyTheme(savedTheme, false);
+      applyTTS(savedTTS);
+      SND.enabled = savedSFX;
+      ROOT.dataset.sfx = savedSFX ? 'on' : 'off';
+      if (SFX_DOT) {
+        SFX_DOT.innerHTML = savedSFX ? SFX_ICONS.on : SFX_ICONS.off;
+        SFX_DOT.dataset.sfxActive = String(savedSFX);
+      }
+      setArch(ARCHETYPES[savedArch] ? savedArch : 'KOBLLUX', { silent: true });
+    })();
+
+    /* =========================================================================
+       4. FUSION CARD PÍLULA 78px (CLOSED / OPEN / ORB / HUD / DOCK-BOTTOM)
+       ========================================================================= */
+    (function () {
+      'use strict';
+
+      const byId = id => document.getElementById(id);
+      const card = byId('fusionCard');
+      if (!card) return;
+
+      const snapZone         = byId('snap-zone');
+      const snapZoneB        = byId('snap-zone-bottom');
+      const smallPreview     = byId('smallPreview');
+      const cardDot          = byId('card-dot');
+      const inputUserId      = byId('inputUserId');
+      const activationToggle = byId('activationToggle');
+      const activationCard   = byId('activationCard');
+      const activationPre    = byId('activationPre');
+
+      const LP_MS     = 450;
+      const HUD_SNAP  = 90;
+      const DOCK_SNAP = 90;
+      const SWIPE_DN  = 65;
+
+      const fcUI = {
+        mode: 'closed',
+        isOrb: false,
+        isHud: false,
+        isDockBottom: false,
+        isDragging: false,
+        startX: 0,
+        startY: 0,
+        dragOffsetX: 0,
+        dragOffsetY: 0,
+        pointerId: null,
+        timer: null
+      };
+
+      function saveUIState() {
+        try {
+          localStorage.setItem('di_cardState', fcUI.mode);
+          if (fcUI.isOrb) {
+            localStorage.setItem('di_orbPos', JSON.stringify({
+              left: parseFloat(card.style.left) || 0,
+              top: parseFloat(card.style.top) || 0
+            }));
+          }
+        } catch (_) {}
+      }
+
+      function setMode(mode) {
+        const normalized = mode === 'card' ? 'open' : mode;
+        fcUI.mode = normalized;
+        fcUI.isOrb = normalized === 'orb';
+        fcUI.isHud = normalized === 'hud';
+        fcUI.isDockBottom = normalized === 'dock-bottom';
+
+        card.classList.remove('closed', 'orb', 'hud', 'dock-bottom');
+
+        if (!fcUI.isOrb) {
+          card.style.left = '';
+          card.style.top = '';
+        }
+        if (!fcUI.isHud && !fcUI.isDockBottom) {
+          card.style.transform = '';
+        }
+
+        if (normalized === 'closed') card.classList.add('closed');
+        else if (normalized === 'orb') card.classList.add('orb');
+        else if (normalized === 'hud') card.classList.add('hud');
+        else if (normalized === 'dock-bottom') card.classList.add('dock-bottom');
+
+        document.querySelectorAll('[data-set-card-mode]').forEach(btn => {
+          const target = btn.dataset.setCardMode;
+          const isMatch = target === normalized || (target === 'open' && normalized === 'closed');
+          btn.classList.toggle('active-mode', isMatch);
+        });
+
+        saveUIState();
+        window.KOBSonoro?.sfx('bubble');
+      }
+
+      function cycleCardMode() {
+        const order = ['closed', 'open', 'orb', 'hud', 'dock-bottom'];
+        const next = order[(order.indexOf(fcUI.mode) + 1) % order.length];
+        setMode(next);
+        window.toast?.(`◈ Card: ${next.toUpperCase()}`);
+      }
+
+      function transmuteToOrb(e) {
+        const x = (e?.clientX ?? window.innerWidth / 2) - 32;
+        const y = (e?.clientY ?? window.innerHeight / 2) - 32;
+        setMode('orb');
+        card.style.left = `${Math.max(8, Math.min(window.innerWidth - 72, x))}px`;
+        card.style.top  = `${Math.max(8, Math.min(window.innerHeight - 72, y))}px`;
+        fcUI.isDragging = true;
+        saveUIState();
+      }
+
+      card?.addEventListener('pointerdown', e => {
+        const tag = e.target.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target.closest('[data-card-action], [data-set-card-mode], .fusion-go-btn, .small-kxt-pills, .kit-chip') || (tag === 'BUTTON' && !e.target.closest('.orb-menu-trigger'))) return;
+        const isFloat = fcUI.isOrb || fcUI.isHud || fcUI.isDockBottom;
+        if (!isFloat && !byId('cardHeader')?.contains(e.target)) return;
+        fcUI.startX = e.clientX; fcUI.startY = e.clientY; fcUI.pointerId = e.pointerId;
+        if (isFloat) {
+          fcUI.isDragging = true;
+          try { card.setPointerCapture(e.pointerId); } catch (_) {}
+          const r = card.getBoundingClientRect();
+          fcUI.dragOffsetX = e.clientX - r.left; fcUI.dragOffsetY = e.clientY - r.top;
+          card.style.transition = 'none';
+          return;
+        }
+        fcUI.timer = setTimeout(() => { transmuteToOrb(e); saveUIState(); }, LP_MS);
+      }, { passive: false });
+
+      window.addEventListener('pointermove', e => {
+        if (!fcUI.isOrb && !fcUI.isHud && !fcUI.isDockBottom && fcUI.timer) {
+          const dx = e.clientX - fcUI.startX, dy = e.clientY - fcUI.startY;
+          if (Math.hypot(dx, dy) > 12 && (dy < -10 || Math.abs(dx) > 18)) {
+            clearTimeout(fcUI.timer); fcUI.timer = null;
+            transmuteToOrb(e);
+            const r = card.getBoundingClientRect();
+            fcUI.dragOffsetX = e.clientX - r.left; fcUI.dragOffsetY = e.clientY - r.top;
+            try { card.setPointerCapture(e.pointerId); } catch (_) {}
+            card.style.transition = 'none';
+          }
+        }
+        if (!fcUI.isDragging) return;
+        e.preventDefault();
+        const vh = window.innerHeight, cardH = card.offsetHeight || 68;
+        if (fcUI.isOrb) {
+          const x = e.clientX - fcUI.dragOffsetX, y = e.clientY - fcUI.dragOffsetY;
+          card.style.left = `${x}px`; card.style.top = `${y}px`;
+          if (y < HUD_SNAP) { snapZone?.classList.add('active'); snapZoneB?.classList.remove('active'); }
+          else if (y + cardH > vh - DOCK_SNAP) { snapZoneB?.classList.add('active'); snapZone?.classList.remove('active'); }
+          else { snapZone?.classList.remove('active'); snapZoneB?.classList.remove('active'); }
+        } else if (fcUI.isHud) {
+          const dy = e.clientY - fcUI.startY;
+          if (dy > 0) {
+            card.style.transform = `translateX(-50%) translateY(${dy * .4}px)`;
+            dy > SWIPE_DN ? snapZone?.classList.add('active') : snapZone?.classList.remove('active');
+          }
+        } else if (fcUI.isDockBottom) {
+          const dy = e.clientY - fcUI.startY;
+          if (dy < 0) {
+            card.style.transform = `translateX(-50%) translateY(${dy * .4}px)`;
+            dy < -SWIPE_DN ? snapZoneB?.classList.add('active') : snapZoneB?.classList.remove('active');
+          }
+        }
+      }, { passive: false });
+
+      window.addEventListener('pointerup', e => {
+        if (fcUI.timer) { clearTimeout(fcUI.timer); fcUI.timer = null; }
+        if (fcUI.isDragging) {
+          fcUI.isDragging = false;
+          try { card.releasePointerCapture?.(fcUI.pointerId); } catch (_) {}
+          card.style.transition = '';
+          snapZone?.classList.remove('active'); snapZoneB?.classList.remove('active');
+          const vh = window.innerHeight;
+          if (fcUI.isOrb) {
+            const r = card.getBoundingClientRect();
+            if (r.top < HUD_SNAP) {
+              setMode('hud');
+              window.toast?.('⌃ Encaixado no HUD');
+              window.KOBSonoro?.sfx('swoosh');
+            } else if (r.bottom > vh - DOCK_SNAP) {
+              setMode('dock-bottom');
+              window.toast?.('⌄ Encaixado no Dock Bottom');
+              window.KOBSonoro?.sfx('swoosh');
+            } else {
+              saveUIState();
+            }
+          } else if (fcUI.isHud) {
+            const dy = e.clientY - fcUI.startY;
+            if (dy > SWIPE_DN) {
+              card.style.left = `${e.clientX - 34}px`;
+              card.style.top = `${e.clientY - 10}px`;
+              setMode('orb');
+            } else {
+              card.style.transform = 'translateX(-50%) translateY(0)';
+            }
+          } else if (fcUI.isDockBottom) {
+            const dy = e.clientY - fcUI.startY;
+            if (dy < -SWIPE_DN) {
+              card.style.left = `${e.clientX - 34}px`;
+              card.style.top = `${e.clientY - 34}px`;
+              setMode('orb');
+            } else {
+              card.style.transform = 'translateX(-50%) translateY(0)';
+            }
+          }
+        } else {
+          if (!fcUI.isOrb && !fcUI.isHud && !fcUI.isDockBottom && byId('cardHeader')?.contains(e.target)) {
+            setMode(fcUI.mode === 'closed' ? 'open' : 'closed');
+          }
+        }
+        fcUI.pointerId = null;
+      }, { passive: false });
+
+      byId('avatarSlot')?.addEventListener('click', e => {
+        if (!fcUI.isOrb && !fcUI.isHud && !fcUI.isDockBottom && !fcUI.isDragging) {
+          e.stopPropagation();
+          window.openCockpitSolar?.();
+        }
+      });
+      byId('orbExpandBtn')?.addEventListener('click', e => { e.stopPropagation(); setMode('open'); });
+      byId('hudExpandBtn')?.addEventListener('click', e => { e.stopPropagation(); setMode('open'); });
+      byId('cardHeader')?.addEventListener('click', e => {
+        if ((fcUI.isHud || fcUI.isDockBottom) && !fcUI.isDragging && !e.target.closest('.hud-menu-btn')) {
+          setMode('open');
+        }
+      });
+
+      smallPreview?.addEventListener('click', e => {
+        if (e.target.closest('#btnSmallPortal, .small-kxt-pills')) return;
+        e.stopPropagation();
+        setMode('open');
+      });
+      byId('btnSmallPortal')?.addEventListener('click', e => {
+        e.stopPropagation();
+        transmuteToOrb(e);
+        window.toast?.('◎ Modo Orbe ativado');
+      });
+      cardDot?.addEventListener('click', e => {
+        e.stopPropagation();
+        cycleCardMode();
+      });
+      document.querySelectorAll('[data-set-card-mode]').forEach(btn => {
+        btn.addEventListener('click', e => {
+          e.stopPropagation();
+          setMode(btn.dataset.setCardMode);
+        });
+      });
+
+      byId('btnCopySeed')?.addEventListener('click', e => {
+        e.stopPropagation();
+        const txt = activationPre?.textContent || '';
+        const ta = document.createElement('textarea');
+        ta.value = txt;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+        window.toast?.('📋 Semente copiada');
+      });
+
+      function updateClockAndGreeting() {
+        const now = new Date();
+        const hh = String(now.getHours()).padStart(2, '0');
+        const mm = String(now.getMinutes()).padStart(2, '0');
+        const clockEl = byId('cardClock');
+        const greetEl = byId('cardGreeting');
+        if (clockEl) clockEl.textContent = `${hh}:${mm}`;
+        if (greetEl) {
+          const h = now.getHours();
+          greetEl.textContent = h < 12 ? 'Bom dia,' : h < 18 ? 'Boa tarde,' : 'Boa noite,';
+        }
+      }
+      updateClockAndGreeting();
+      setInterval(updateClockAndGreeting, 15000);
+
+      function updateActivationSeed() {
+        if (!activationPre) return;
+        const u = window.getUserHash();
+        const arch = window.KOB_SONETO_ARCH || 'KOBLLUX';
+        const spec = window.getArchSpec?.(arch);
+        let prompt = '';
+        try { prompt = (localStorage.getItem('di_systemPrompt') || 'Modo simbiótico ativo.').trim(); } catch (_) {}
+        activationPre.textContent =
+`[KOBLLUX · SEMENTE NEURAL]
+PILOTO    : ${u.name} (Hash #${u.seed})
+ARQUÉTIPO : ${arch} ${spec?.voice ? `(${spec.voice.label})` : ''}
+FREQUÊNCIA: HSL(${u.h1}°, ${u.h2}°)
+DIRETRIZ  : ${prompt}`;
+        const badge = byId('activationHashBadge');
+        if (badge) badge.textContent = `#${u.seed} · ${arch}`;
+      }
+
+      window.syncUserIdentity = function (newName, emitEvent = true) {
+        const clean = String(newName || '').trim() || 'Convidado';
+        try { localStorage.setItem('di_userName', clean); } catch (_) {}
+        if (inputUserId && document.activeElement !== inputUserId) {
+          inputUserId.value = clean === 'Convidado' ? '' : clean;
+        }
+        const nameEl = byId('cardUserName');
+        if (nameEl) nameEl.textContent = clean;
+        window.applyArchVisuals?.(window.KOB_SONETO_ARCH || 'KOBLLUX');
+        updateActivationSeed();
+        if (emitEvent) {
+          window.dispatchEvent(new CustomEvent('kob:identity', { detail: { name: clean } }));
+        }
+      };
+
+      inputUserId?.addEventListener('input', e => window.syncUserIdentity(e.target.value, true));
+      activationToggle?.addEventListener('click', () => {
+        const isHidden = activationCard.classList.contains('activation-hidden');
+        activationCard.classList.toggle('activation-hidden', !isHidden);
+        activationCard.classList.toggle('activation-open', isHidden);
+        updateActivationSeed();
+      });
+
+      const u = window.getUserHash();
+      window.syncUserIdentity(u.name, false);
+      let savedCardMode = 'closed';
+      try { savedCardMode = localStorage.getItem('di_cardState') || 'closed'; } catch (_) {}
+      setMode(savedCardMode);
+      if (savedCardMode === 'orb') {
+        try {
+          const pos = JSON.parse(localStorage.getItem('di_orbPos') || 'null');
+          if (pos && typeof pos.left === 'number' && typeof pos.top === 'number') {
+            card.style.left = `${pos.left}px`;
+            card.style.top = `${pos.top}px`;
+          }
+        } catch (_) {}
+      }
+      window.addEventListener('kob:arch', updateActivationSeed);
+
+      window.FusionCard = {
+        setMode,
+        cycle: cycleCardMode,
+        getState: () => fcUI.mode
+      };
+    })();
+
+    /* =========================================================================
+       5. CONSTRUTOR MODULAR KXT (APP ABRE SÓ COM O CARD + SMALL PREVIEW PILLS)
+       ========================================================================= */
+    (function () {
+      'use strict';
+
+      const STORAGE_KXT = 'di_kxtModules_v1';
+      const ROOTS = {
+        blobs:    { label: 'Blobs',    sel: ['#kob-arch-blobs'] },
+        parts:    { label: 'Partículas', sel: ['#particles-canvas'] },
+        header:   { label: 'Topbar',   sel: ['#main-header'] },
+        universe: { label: 'Universe', sel: ['#warpScroll'] },
+        ifsw:     { label: 'Janelas',  sel: ['#ifsw-overlay', '#dock'] },
+        slider:   { label: 'Slider',   sel: ['.ui-scale-control'] }
+      };
+
+      /* Estado inicial limpo: só o Card ativo para o usuário montar a viewport */
+      const DEFAULT_STATE = {
+        blobs: false,
+        parts: false,
+        header: false,
+        universe: false,
+        ifsw: false,
+        slider: false
+      };
+
+      let state = { ...DEFAULT_STATE };
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KXT) || 'null');
+        if (saved && typeof saved === 'object') state = { ...DEFAULT_STATE, ...saved };
+      } catch (_) {}
+
+      function els(name) {
+        return (ROOTS[name]?.sel || []).flatMap(s => Array.from(document.querySelectorAll(s)));
+      }
+
+      function applyModuleState(name, active) {
+        state[name] = Boolean(active);
+        els(name).forEach(el => el.classList.toggle('kit-off', !state[name]));
+        try { localStorage.setItem(STORAGE_KXT, JSON.stringify(state)); } catch (_) {}
+        syncAllChips();
+      }
+
+      function toggleModule(name) {
+        const next = !state[name];
+        applyModuleState(name, next);
+        window.toast?.(`${next ? '✦' : '○'} ${ROOTS[name].label}: ${next ? 'ON' : 'OFF'}`);
+      }
+
+      function onlyCard() {
+        Object.keys(ROOTS).forEach(k => applyModuleState(k, false));
+        window.toast?.('💊 Modo Pílula Pura (Só Card)');
+      }
+
+      function activateAll() {
+        Object.keys(ROOTS).forEach(k => applyModuleState(k, true));
+        window.toast?.('🌌 Todos os módulos ativados');
+      }
+
+      function syncAllChips() {
+        document.querySelectorAll('[data-kit]').forEach(btn => {
+          btn.classList.toggle('on', Boolean(state[btn.dataset.kit]));
+        });
+        document.querySelectorAll('[data-kit-small]').forEach(btn => {
+          btn.classList.toggle('on', Boolean(state[btn.dataset.kitSmall]));
+        });
+        document.querySelectorAll('[data-kit-drawer]').forEach(btn => {
+          btn.classList.toggle('active-btn', Boolean(state[btn.dataset.kitDrawer]));
+        });
+      }
+
+      /* 1. Botõezinhos rápidos no Small Preview do Card Fechado */
+      const smallPills = document.getElementById('smallKxtPills');
+      if (smallPills) {
+        Object.entries(ROOTS).forEach(([name, def]) => {
+          const chip = document.createElement('button');
+          chip.type = 'button';
+          chip.className = 'small-kxt-chip';
+          chip.dataset.kitSmall = name;
+          chip.textContent = `+ ${def.label}`;
+          chip.addEventListener('click', e => {
+            e.stopPropagation();
+            toggleModule(name);
+          });
+          smallPills.appendChild(chip);
+        });
+      }
+
+      /* 2. Painel KXT completo dentro do Card Aberto */
+      const panel = document.createElement('div');
+      panel.id = 'kitBootPanel';
+      panel.innerHTML = `
+        <div class="kit-title" id="kitPanelToggle">
+          <span>⚙ MONTAR VIEWPORT · KXT</span>
+          <span>−</span>
+        </div>
+        <div class="kit-grid"></div>
+        <div class="kit-actions">
+          <button type="button" data-act="only-card">SÓ PÍLULA</button>
+          <button type="button" data-act="all">ATIVAR TUDO</button>
+        </div>
+      `;
+      document.getElementById('cardKitSlot')?.appendChild(panel);
+
+      const grid = panel.querySelector('.kit-grid');
+      Object.entries(ROOTS).forEach(([name, def]) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'kit-chip';
+        btn.dataset.kit = name;
+        btn.innerHTML = `<span class="kit-dot"></span>${def.label}`;
+        btn.addEventListener('click', e => {
+          e.stopPropagation();
+          toggleModule(name);
+        });
+        grid.appendChild(btn);
+      });
+
+      panel.querySelector('[data-act="only-card"]').addEventListener('click', e => { e.stopPropagation(); onlyCard(); });
+      panel.querySelector('[data-act="all"]').addEventListener('click', e => { e.stopPropagation(); activateAll(); });
+
+      /* 3. Grade KXT no Cockpit Solar */
+      const drawerGrid = document.getElementById('cockpitKxtGrid');
+      if (drawerGrid) {
+        Object.entries(ROOTS).forEach(([name, def]) => {
+          const chip = document.createElement('button');
+          chip.type = 'button';
+          chip.className = 'small-btn';
+          chip.dataset.kitDrawer = name;
+          chip.textContent = def.label;
+          chip.addEventListener('click', e => {
+            e.stopPropagation();
+            toggleModule(name);
+          });
+          drawerGrid.appendChild(chip);
+        });
+      }
+      document.getElementById('kxtOnlyCardBtn')?.addEventListener('click', onlyCard);
+      document.getElementById('kxtAllBtn')?.addEventListener('click', activateAll);
+      document.getElementById('kxt-dot')?.addEventListener('click', e => {
+        e.stopPropagation();
+        window.FusionCard?.setMode('open');
+      });
+
+      /* Aplica estado salvo inicial */
+      Object.keys(ROOTS).forEach(k => applyModuleState(k, state[k]));
+
+      window.Kit = { mount: k => applyModuleState(k, true), unmount: k => applyModuleState(k, false), toggle: toggleModule, onlyCard, all: activateAll };
+    })();
+
+    /* =========================================================================
+       6. COCKPIT SOLAR DRAWER, BACKGROUND/AMBIENTE & VAULT
+       ========================================================================= */
+    (function () {
+      'use strict';
+
+      const drawerProfile = document.getElementById('drawerProfile');
+      const overlay       = document.getElementById('cockpitOverlay');
+      const userInput     = document.getElementById('cockpitUserInput');
+      const archSelect    = document.getElementById('cockpitArchSelect');
+      const promptInput   = document.getElementById('cockpitPromptInput');
+
+      function openCockpitSolar() {
+        if (!drawerProfile) return;
+        let savedName = 'Convidado';
+        try { savedName = localStorage.getItem('di_userName') || 'Convidado'; } catch (_) {}
+        if (userInput && document.activeElement !== userInput) {
+          userInput.value = savedName === 'Convidado' ? '' : savedName;
+        }
+        document.body.classList.add('has-drawer');
+        overlay?.classList.add('open');
+        drawerProfile.classList.add('open');
+        window.applyArchVisuals?.(window.KOB_SONETO_ARCH || 'KOBLLUX');
+      }
+
+      function closeCockpitSolar() {
+        document.body.classList.remove('has-drawer');
+        overlay?.classList.remove('open');
+        drawerProfile?.classList.remove('open');
+      }
+
+      window.openCockpitSolar = openCockpitSolar;
+      window.closeCockpitSolar = closeCockpitSolar;
+
+      document.getElementById('btnCardCockpit')?.addEventListener('click', openCockpitSolar);
+      document.getElementById('closeCockpitBtn')?.addEventListener('click', closeCockpitSolar);
+      overlay?.addEventListener('click', closeCockpitSolar);
+
+      document.querySelectorAll('[data-set-theme]').forEach(btn => {
+        btn.addEventListener('click', () => window.DualTheme?.set(btn.dataset.setTheme));
+      });
+
+      if (archSelect && window.ARCH_LIST) {
+        const userOpt = document.createElement('option');
+        userOpt.value = 'USER';
+        userOpt.textContent = '◈ Usuário Espelhado';
+        archSelect.appendChild(userOpt);
+
+        window.ARCH_LIST.forEach(k => {
+          const opt = document.createElement('option');
+          opt.value = k;
+          const item = window.ARCHETYPES[k];
+          opt.textContent = item ? `${item.n} · ${item.label}` : k;
+          archSelect.appendChild(opt);
+        });
+
+        archSelect.value = window.KOB_SONETO_ARCH || 'KOBLLUX';
+        archSelect.addEventListener('change', () => window.applyArch?.(archSelect.value, true));
+      }
+
+      userInput?.addEventListener('input', () => window.syncUserIdentity?.(userInput.value));
+
+      if (promptInput) {
+        try { promptInput.value = localStorage.getItem('di_systemPrompt') || ''; } catch (_) {}
+        promptInput.addEventListener('input', () => {
+          try { localStorage.setItem('di_systemPrompt', promptInput.value); } catch (_) {}
+        });
+      }
+
+      /* Vault Modal */
+      const keysModal = document.getElementById('keysModal');
+      function renderKeys() {
+        const listEl = document.getElementById('keyList');
+        if (!listEl) return;
+        let keys = [];
+        try { keys = JSON.parse(localStorage.getItem('di_vaultKeys') || '[]'); } catch (_) {}
+        const activeIdx = Number(localStorage.getItem('di_activeKeyIdx') || 0);
+        listEl.innerHTML = keys.length ? '' :
+          '<div style="font-size:12px;opacity:.6;text-align:center;padding:16px;">Nenhuma chave salva no cofre local.</div>';
+        keys.forEach((k, idx) => {
+          const item = document.createElement('div');
+          item.className = 'key-item' + (idx === activeIdx ? ' active-item' : '');
+          item.innerHTML = `
+            <div>
+              <strong>${k.name || 'Chave #' + (idx + 1)}</strong>
+              <div style="font-size:10px;opacity:.6;font-family:var(--font-code);">${(k.secret || '').slice(0, 6)}••••••</div>
+            </div>
+            <div style="display:flex;gap:6px;">
+              <button type="button" class="small-btn ${idx === activeIdx ? 'active-btn' : ''}" data-act="use">${idx === activeIdx ? 'Ativa' : 'Usar'}</button>
+              <button type="button" class="small-btn" data-act="del">✕</button>
+            </div>
+          `;
+          item.querySelector('[data-act="use"]').onclick = () => {
+            localStorage.setItem('di_activeKeyIdx', String(idx));
+            renderKeys();
+            window.toast?.(`🔑 Chave ativa: ${k.name}`);
+          };
+          item.querySelector('[data-act="del"]').onclick = () => {
+            keys.splice(idx, 1);
+            localStorage.setItem('di_vaultKeys', JSON.stringify(keys));
+            renderKeys();
+          };
+          listEl.appendChild(item);
+        });
+      }
+      document.getElementById('btnCardKeys')?.addEventListener('click', () => { renderKeys(); keysModal?.classList.add('open'); });
+      document.getElementById('closeKeysModalBtn')?.addEventListener('click', () => keysModal?.classList.remove('open'));
+      keysModal?.addEventListener('click', e => { if (e.target === keysModal) keysModal.classList.remove('open'); });
+      document.getElementById('addKeyBtn')?.addEventListener('click', () => {
+        const nameEl = document.getElementById('newKeyName');
+        const secretEl = document.getElementById('newKeySecret');
+        const name = nameEl?.value.trim() || 'API Key';
+        const secret = secretEl?.value.trim();
+        if (!secret) return;
+        let keys = [];
+        try { keys = JSON.parse(localStorage.getItem('di_vaultKeys') || '[]'); } catch (_) {}
+        keys.push({ name, secret });
+        localStorage.setItem('di_vaultKeys', JSON.stringify(keys));
+        if (nameEl) nameEl.value = '';
+        if (secretEl) secretEl.value = '';
+        renderKeys();
+        window.toast?.('🔑 Chave salva no cofre');
+      });
+
+      /* Catálogo de Background & FX */
+      const catalogoFrames = [
+        { id: "hero-3", imagemSrc: "https://kodux78k.github.io/oiDual--Y-/M0D/78FFD/media/hero/hero3.jpg", titulo: "Espelho Vivo" },
+        { id: "hero-2", imagemSrc: "https://kodux78k.github.io/oiDual--Y-/M0D/78FFD/media/hero/hero0.jpg", titulo: "Espaço da Mente" },
+        { id: "hero-0", imagemSrc: "https://kodux78k.github.io/oiDual--Y-/M0D/78FFD/media/hero/hero2.jpg", titulo: "Ponto Zero" },
+        { id: "hero-1", imagemSrc: "https://kodux78k.github.io/oiDual--Y-/M0D/78FFD/media/hero/hero5.jpg", titulo: "Fluxo Contínuo" },
+        { id: "hero-4", imagemSrc: "https://kodux78k.github.io/oiDual--Y-/M0D/78FFD/media/hero/hero1.jpeg", titulo: "Cume Digital" },
+        { id: "hero-5", imagemSrc: "https://kodux78k.github.io/oiDual--Y-/M0D/78FFD/media/hero/hero4.jpg", titulo: "Última Frequência" }
+      ];
+
+      const KEYS = { images: 'di_bgImages', opacity: 'di_bg_opacity', blend: 'di_bg_blend', active: 'di_bg_active', fx: 'di_bg_fx' };
+      const el = (id) => document.getElementById(id);
+      const safeParse = (raw, fb) => { try { return raw ? JSON.parse(raw) : fb; } catch { return fb; } };
+      const getBgList = () => safeParse(localStorage.getItem(KEYS.images), []);
+
+      function initBgStorage() {
+        let list = getBgList();
+        catalogoFrames.forEach((frame, idx) => {
+          if (frame.imagemSrc && !list.some(item => item && item.data === frame.imagemSrc)) {
+            list.push({ id: frame.id || `cat_${idx}`, name: frame.titulo || `Quadro ${idx + 1}`, data: frame.imagemSrc, active: false });
+          }
+        });
+        if (localStorage.getItem(KEYS.active) === null && list.length > 0) {
+          list[0].active = true;
+          localStorage.setItem(KEYS.active, '0');
+        }
+        localStorage.setItem(KEYS.images, JSON.stringify(list));
+      }
+
+      function getActiveBg() {
+        const list = getBgList();
+        if (!list.length) return { url: '', label: 'Nenhum', index: -1 };
+        const idx = Number(localStorage.getItem(KEYS.active));
+        if (Number.isInteger(idx) && idx >= 0 && idx < list.length && list[idx]?.data) {
+          return { url: list[idx].data, label: list[idx].name || 'background', index: idx };
+        }
+        return { url: list[0].data, label: list[0].name || 'background', index: 0 };
+      }
+
+      function applySavedFx() {
+        const fx = safeParse(localStorage.getItem(KEYS.fx), {});
+        const blur = Number.isFinite(Number(fx.blur)) ? Number(fx.blur) : 0;
+        const blobOp = Number.isFinite(Number(fx.blobOp)) ? Number(fx.blobOp) : 100;
+        const partOp = Number.isFinite(Number(fx.partOp)) ? Number(fx.partOp) : 65;
+
+        document.documentElement.style.setProperty('--bg-blur', `${blur}px`);
+        document.documentElement.style.setProperty('--blob-opacity', String(blobOp / 100));
+        document.documentElement.style.setProperty('--particle-opacity', String(partOp / 100));
+
+        if (el('fxBgBlur')) el('fxBgBlur').value = String(blur);
+        if (el('fxBlobOp')) el('fxBlobOp').value = String(blobOp);
+        if (el('fxPartOp')) el('fxPartOp').value = String(partOp);
+        if (el('val-bg-blur')) el('val-bg-blur').textContent = `${blur}px`;
+        if (el('val-blob-op')) el('val-blob-op').textContent = `${blobOp}%`;
+        if (el('val-part-op')) el('val-part-op').textContent = `${partOp}%`;
+      }
+
+      function syncFromStorage() {
+        const active = getActiveBg();
+        const savedOp = localStorage.getItem(KEYS.opacity);
+        const opNum = savedOp !== null && savedOp !== '' ? Math.max(0, Math.min(100, Number(savedOp))) : 34;
+        const blend = localStorage.getItem(KEYS.blend) || 'normal';
+
+        document.documentElement.style.setProperty('--bg-opacity', String(opNum / 100));
+        document.documentElement.style.setProperty('--bg-blend', blend);
+
+        const layer = el('bg-layer-fixed');
+        if (layer) {
+          layer.style.opacity = String(opNum / 100);
+          layer.style.mixBlendMode = blend;
+          layer.style.backgroundImage = active.url ? `url("${active.url}")` : 'none';
+        }
+
+        if (el('bgStatusText')) el('bgStatusText').textContent = active.url ? active.label : 'Nenhum';
+        if (el('val-op')) el('val-op').textContent = `${opNum}%`;
+        if (el('bgOpacity')) el('bgOpacity').value = String(opNum);
+        if (el('bgBlend')) el('bgBlend').value = blend;
+
+        applySavedFx();
+
+        const list = getBgList();
+        const container = el('thumb-list');
+        if (el('libCount')) el('libCount').textContent = String(list.length);
+        if (container) {
+          container.innerHTML = list.map((item, idx) => {
+            const safeUrl = String(item.data || '').replace(/'/g, '%27');
+            return `<div class="thumb-item ${idx === active.index ? 'active' : ''}" style="background-image:url('${safeUrl}')" data-bg-idx="${idx}"></div>`;
+          }).join('');
+          container.querySelectorAll('.thumb-item').forEach(node => {
+            node.addEventListener('click', () => {
+              const idx = Number(node.getAttribute('data-bg-idx'));
+              list.forEach((item, i) => { if (item) item.active = (i === idx); });
+              localStorage.setItem(KEYS.images, JSON.stringify(list));
+              localStorage.setItem(KEYS.active, String(idx));
+              syncFromStorage();
+            });
+          });
+        }
+      }
+
+      window.updateBgAttr = (type, val) => {
+        if (type === 'opacity') localStorage.setItem(KEYS.opacity, String(val));
+        else if (type === 'blend') localStorage.setItem(KEYS.blend, String(val));
+        syncFromStorage();
+      };
+      window.updateFxFilter = (kind, val) => {
+        const current = safeParse(localStorage.getItem(KEYS.fx), {});
+        localStorage.setItem(KEYS.fx, JSON.stringify({ ...current, [kind]: Number(val) }));
+        applySavedFx();
+      };
+      window.handleUpload = (input) => {
+        if (!input?.files?.[0]) return;
+        const file = input.files[0];
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          if (!e?.target?.result) return;
+          const list = getBgList();
+          list.forEach(item => { if (item) item.active = false; });
+          list.unshift({ id: `bg_${Date.now()}`, name: file.name || 'upload', data: e.target.result, active: true });
+          localStorage.setItem(KEYS.images, JSON.stringify(list));
+          localStorage.setItem(KEYS.active, '0');
+          syncFromStorage();
+        };
+        reader.readAsDataURL(file);
+        input.value = '';
+      };
+
+      initBgStorage();
+      syncFromStorage();
+
+      /* Partículas Atmosféricas */
+      const canvas = document.getElementById('particles-canvas');
+      if (canvas) {
+        const ctx = canvas.getContext('2d');
+        let w = 0, h = 0, pts = [];
+        function resize() {
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          w = window.innerWidth;
+          h = window.innerHeight;
+          canvas.width = w * dpr;
+          canvas.height = h * dpr;
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          const count = Math.max(24, Math.min(64, Math.floor((w * h) / 24000)));
+          pts = Array.from({ length: count }, () => ({
+            x: Math.random() * w,
+            y: Math.random() * h,
+            r: Math.random() * 1.7 + 0.5,
+            vx: (Math.random() - 0.5) * 0.24,
+            vy: -Math.random() * 0.26 - 0.05,
+            alpha: Math.random() * 0.6 + 0.2,
+            tint: Math.random() > 0.6 ? '#22D3EE' : '#B978FF'
+          }));
+        }
+        function tick() {
+          ctx.clearRect(0, 0, w, h);
+          for (let i = 0; i < pts.length; i++) {
+            const p = pts[i];
+            p.x += p.vx;
+            p.y += p.vy;
+            if (p.y < -10) { p.y = h + 10; p.x = Math.random() * w; }
+            if (p.x < -10) p.x = w + 10;
+            if (p.x > w + 10) p.x = -10;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+            ctx.fillStyle = p.tint;
+            ctx.globalAlpha = p.alpha;
+            ctx.fill();
+          }
+          ctx.globalAlpha = 1;
+          requestAnimationFrame(tick);
+        }
+        resize();
+        window.addEventListener('resize', resize);
+        tick();
+      }
+    })();
+
+    /* =========================================================================
+       7. MOTOR iFSw / STACKWARP (MULTI-ABAS, DOCK, PEEK/MAX/MIN) + DEV PANEL
+       ========================================================================= */
+    const SEMENTE_APP_SRCDOC = `<!DOCTYPE html>
+      <html><head>
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      <style>html,body{height:100%;margin:0;background:#050811;overflow:hidden;}</style>
+      </head><body>
+        <iframe src="https://infodose.com.br/oiDual/KODUX/78K/APPS/78iFSwOS/KOB-in-oiDual—Y-[EX].html"
+          sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
+          allow="fullscreen; accelerometer; autoplay; clipboard-write; encrypted-media; picture-in-picture"
+          loading="lazy"
+          style="width:100%;height:100dvh;border:0;"></iframe>
+      </body></html>`;
+
+    const iFSw = {
+      windowCounter: 1,
+      clickTimers: {},
+      tabDataMap: new WeakMap(),
+      activeWindow: null,
+      currentSwitcherWin: null,
+      stackWrap: document.getElementById('stackWrap'),
+      dock: document.getElementById('dock'),
+
+      getWin(id) { return document.getElementById(id); },
+
+      syncShell() {
+        const maximized = !!document.querySelector('.session-window.maximized:not(.minimized)');
+        document.body.classList.toggle('has-maximized', maximized);
+      },
+
+      getTabData(win, initialUrl = 'https://www.infodose.com.br/splash', initialTitle = 'Infodose Splash') {
+        if (!this.tabDataMap.has(win)) {
+          const tabs = [{ id: 'tab-' + Date.now(), url: initialUrl, title: initialTitle }];
+          this.tabDataMap.set(win, { tabs, activeId: tabs[0].id });
+        }
+        return this.tabDataMap.get(win);
+      },
+
+      handleHeaderClick(e, winId) {
+        if (e.target.closest('.win-controls, .win-navrow')) return;
+        if (!this.clickTimers[winId]) {
+          this.clickTimers[winId] = setTimeout(() => {
+            delete this.clickTimers[winId];
+            this.togglePeek(winId);
+          }, 250);
+        } else {
+          clearTimeout(this.clickTimers[winId]);
+          delete this.clickTimers[winId];
+          this.toggleMaximize(winId);
+        }
+      },
+
+      togglePeek(winId) {
+        const win = this.getWin(winId);
+        if (!win) return;
+        win.classList.toggle('peeked');
+        win.classList.remove('collapsed');
+      },
+
+      toggleCollapse(winId) {
+        const win = this.getWin(winId);
+        if (!win) return;
+        if (win.classList.contains('maximized')) { win.classList.remove('maximized'); this.syncShell(); }
+        win.classList.toggle('collapsed');
+        win.classList.remove('peeked');
+      },
+
+      toggleMaximize(winId) {
+        const win = this.getWin(winId);
+        if (!win) return;
+        win.classList.toggle('maximized');
+        win.classList.remove('minimized', 'collapsed', 'peeked');
+        this.syncShell();
+      },
+
+      minimizeWindow(winId, icon, title) {
+        const win = this.getWin(winId);
+        if (!win) return;
+        win.classList.add('minimized');
+        win.classList.remove('maximized', 'collapsed', 'peeked');
+        this.syncShell();
+
+        document.getElementById(`dock-${winId}`)?.remove();
+        const bubble = document.createElement('button');
+        bubble.type = 'button';
+        bubble.className = 'dock-bubble';
+        bubble.textContent = icon || '۞';
+        bubble.title = title || 'Restaurar janela';
+        bubble.id = `dock-${winId}`;
+
+        bubble.onclick = () => {
+          win.classList.remove('minimized');
+          this.activeWindow = win;
+          bubble.remove();
+          win.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        };
+        this.dock.appendChild(bubble);
+      },
+
+      closeWindow(winId) {
+        const win = this.getWin(winId);
+        if (!win) return;
+        document.getElementById(`dock-${winId}`)?.remove();
+        win.remove();
+        this.syncShell();
+      },
+
+      openTabSwitcher(winId) {
+        const win = this.getWin(winId);
+        if (!win) return;
+        this.currentSwitcherWin = win;
+        document.getElementById('tabNewComposer')?.classList.remove('open');
+        this.renderTabSwitcher(win);
+        const overlay = document.getElementById('tabSwitcherOverlay');
+        overlay.classList.add('open');
+        overlay.onclick = e => { if (e.target === overlay) this.closeTabSwitcher(); };
+      },
+
+      closeTabSwitcher() {
+        document.getElementById('tabSwitcherOverlay')?.classList.remove('open');
+        this.currentSwitcherWin = null;
+      },
+
+      renderTabSwitcher(win) {
+        const grid = document.getElementById('tabGrid');
+        const data = this.getTabData(win);
+        grid.innerHTML = '';
+        data.tabs.forEach(tab => {
+          const card = document.createElement('div');
+          card.className = 'tab-card' + (tab.id === data.activeId ? ' active' : '');
+          card.innerHTML = `
+            <div class="tab-card-head">
+              <div class="tab-favicon">◉</div>
+              <div style="min-width:0;flex:1;">
+                <div class="tab-title">${tab.title || 'Nova Aba'}</div>
+                <div class="tab-url">${tab.url || ''}</div>
+              </div>
+            </div>
+            <div class="tab-card-actions">
+              <button type="button" class="tab-action tab-close" title="Fechar">×</button>
+            </div>
+          `;
+          card.addEventListener('click', e => {
+            if (e.target.closest('.tab-action')) return;
+            data.activeId = tab.id;
+            const frame = win.querySelector('.win-frame');
+            const urlInp = win.querySelector('.win-urlbar');
+            if (frame) frame.src = tab.url;
+            if (urlInp) urlInp.value = tab.url;
+            this.closeTabSwitcher();
+          });
+          card.querySelector('.tab-close').addEventListener('click', e => {
+            e.stopPropagation();
+            if (data.tabs.length <= 1) return;
+            const idx = data.tabs.findIndex(t => t.id === tab.id);
+            data.tabs.splice(idx, 1);
+            if (data.activeId === tab.id) data.activeId = data.tabs[0].id;
+            const counterBtn = win.querySelector('.tab-counter');
+            if (counterBtn) counterBtn.textContent = String(data.tabs.length);
+            this.renderTabSwitcher(win);
+          });
+          grid.appendChild(card);
+        });
+      },
+
+      addTab(win, url) {
+        const data = this.getTabData(win);
+        const newTab = {
+          id: 'tab-' + Date.now(),
+          url,
+          title: url.replace(/^https?:\/\//, '').split('/')[0] || 'Nova Aba'
+        };
+        data.tabs.push(newTab);
+        data.activeId = newTab.id;
+        const frame = win.querySelector('.win-frame');
+        const urlInp = win.querySelector('.win-urlbar');
+        const counterBtn = win.querySelector('.tab-counter');
+        if (frame) frame.src = url;
+        if (urlInp) urlInp.value = url;
+        if (counterBtn) counterBtn.textContent = String(data.tabs.length);
+        this.closeTabSwitcher();
+      },
+
+      createSessionWindow(options = {}) {
+        /* Garante que a camada iFSw esteja visível ao abrir uma janela */
+        window.Kit?.mount('ifsw');
+
+        const title = options.title || 'Infodose Session';
+        const icon = options.icon || '۞';
+        const initialUrl = options.src || 'https://www.infodose.com.br/splash';
+        const id = `session-${Date.now()}-${this.windowCounter++}`;
+
+        const section = document.createElement('div');
+        section.className = 'session-window';
+        section.id = id;
+
+        const iframeAttr = options.srcdoc
+          ? `srcdoc="${options.srcdoc.replace(/"/g, '&quot;')}"`
+          : `src="${initialUrl}"`;
+
+        section.innerHTML = `
+          <div class="win-hdr" onclick="iFSw.handleHeaderClick(event, '${id}')">
+            <div class="win-controls" onclick="event.stopPropagation()">
+              <button type="button" onclick="iFSw.toggleCollapse('${id}')" title="Colapsar">−</button>
+              <button type="button" onclick="iFSw.openTabSwitcher('${id}')" class="tab-counter" title="Abas">1</button>
+              <button type="button" onclick="iFSw.toggleMaximize('${id}')" title="Maximizar">⛶</button>
+              <button type="button" onclick="iFSw.minimizeWindow('${id}', '${icon}', '${title}')" title="Minimizar">۞</button>
+              <button type="button" onclick="iFSw.closeWindow('${id}')" title="Fechar">✕</button>
+            </div>
+            ${options.srcdoc ? `<span style="font-family:var(--font-code);font-size:11px;font-weight:800;color:#fff;padding-right:8px;">${icon} ${title}</span>` : `
+            <div class="win-navrow" onclick="event.stopPropagation()">
+              <input class="win-urlbar" type="text" value="${initialUrl}" placeholder="URL ou comando..." spellcheck="false" autocomplete="off" />
+              <button class="win-go-btn" type="button">Go</button>
+            </div>`}
+          </div>
+          <iframe class="win-frame" ${iframeAttr} sandbox="allow-scripts allow-same-origin allow-forms allow-popups" loading="lazy"></iframe>
+        `;
+
+        this.stackWrap.appendChild(section);
+        this.activeWindow = section;
+        this.getTabData(section, initialUrl, title);
+
+        const urlInput = section.querySelector('.win-urlbar');
+        const goBtn = section.querySelector('.win-go-btn');
+        const navigate = () => {
+          if (!urlInput) return;
+          let val = urlInput.value.trim();
+          if (!val) return;
+          if (!/^(https?:|about:|blob:)/i.test(val)) val = 'https://' + val;
+          const data = this.getTabData(section);
+          const tab = data.tabs.find(t => t.id === data.activeId);
+          if (tab) { tab.url = val; tab.title = val.replace(/^https?:\/\//, '').split('/')[0]; }
+          const frame = section.querySelector('.win-frame');
+          if (frame) frame.src = val;
+        };
+        goBtn?.addEventListener('click', navigate);
+        urlInput?.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); navigate(); } });
+
+        section.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        window.toast?.(`🪟 ${title}`);
+        return id;
+      }
+    };
+
+    document.getElementById('openKobBtn')?.addEventListener('click', e => {
+      e.stopPropagation();
+      iFSw.createSessionWindow();
+    });
+    document.getElementById('closeTabSwitcher')?.addEventListener('click', () => iFSw.closeTabSwitcher());
+    document.getElementById('newTabBtn')?.addEventListener('click', () => {
+      const composer = document.getElementById('tabNewComposer');
+      const input = document.getElementById('tabNewUrl');
+      const quick = document.getElementById('tabQuickLinks');
+      composer?.classList.toggle('open');
+      if (input) { input.value = 'https://'; input.focus(); }
+      if (quick) {
+        quick.innerHTML = '';
+        ['https://www.infodose.com.br/splash', 'https://kodux78k.github.io/a-Infodose/'].forEach(u => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'tab-quick-link';
+          b.textContent = u.replace(/^https?:\/\//, '');
+          b.onclick = () => { if (input) input.value = u; };
+          quick.appendChild(b);
+        });
+      }
+    });
+    document.getElementById('tabCreateConfirm')?.addEventListener('click', () => {
+      if (!iFSw.currentSwitcherWin) return;
+      let u = (document.getElementById('tabNewUrl')?.value || '').trim();
+      if (!u) return;
+      if (!/^(https?:|about:|blob:)/i.test(u)) u = 'https://' + u;
+      iFSw.addTab(iFSw.currentSwitcherWin, u);
+    });
+
+    const DevPanel = {
+      isOpen: false,
+
+      toggle() {
+        this.isOpen = !this.isOpen;
+        document.getElementById('dev-panel').classList.toggle('active', this.isOpen);
+        if (this.isOpen) this.refreshSessionsList();
+      },
+
+      getSessions() {
+        const panels = Array.from(document.querySelectorAll('#universe-viewport > .screen-panel'));
+        return panels.map((p, idx) => ({
+          element: p,
+          id: p.id,
+          title: p.getAttribute('data-title') || p.id.replace('view-', '').toUpperCase(),
+          icon: p.getAttribute('data-icon') || 'square',
+          hidden: p.style.display === 'none',
+          index: idx
+        }));
+      },
+
+      refreshSessionsList() {
+        const sessions = this.getSessions();
+        const listContainer = document.getElementById('dev-sessions-list');
+        const selectTarget = document.getElementById('dev-inject-target');
+
+        listContainer.innerHTML = '';
+        selectTarget.innerHTML = '<option value="NEW_SESSION">+ Criar Nova Session Window</option>';
+
+        sessions.forEach(s => {
+          const opt = document.createElement('option');
+          opt.value = s.id;
+          opt.textContent = `[${s.id}] ${s.title}`;
+          selectTarget.appendChild(opt);
+
+          const card = document.createElement('div');
+          card.className = 'dev-card flex items-center justify-between';
+          card.innerHTML = `
+            <div>
+              <span class="text-xs font-mono font-bold text-white/90">${s.title}</span>
+              <span class="block text-[9px] text-white/30 font-mono">#${s.id}</span>
+            </div>
+            <div class="flex gap-2">
+              <button onclick="DevPanel.toggleSessionVisibility('${s.id}')" class="dev-btn ${!s.hidden ? 'dev-btn-active' : ''}">
+                ${!s.hidden ? '👁️ ON' : '🙈 OFF'}
+              </button>
+            </div>
+          `;
+          listContainer.appendChild(card);
+        });
+
+        this.updateNavigationUI();
+      },
+
+      toggleSessionVisibility(id) {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.style.display = (el.style.display === 'none') ? 'block' : 'none';
+        this.refreshSessionsList();
+      },
+
+      updateNavigationUI() {
+        const sessions = this.getSessions().filter(s => !s.hidden);
+        const navContainer = document.getElementById('nav-indicator');
+        const nexusShortcuts = document.getElementById('nexus-shortcut-buttons');
+
+        if (navContainer) {
+          navContainer.innerHTML = '';
+          sessions.forEach((s, idx) => {
+            const dot = document.createElement('div');
+            dot.className = `dot ${idx === 1 ? 'active' : ''}`;
+            dot.id = `dot-${idx}`;
+            dot.onclick = () => {
+              if (typeof Navigation !== 'undefined' && Navigation.to) Navigation.to(idx);
+            };
+            navContainer.appendChild(dot);
+          });
+        }
+
+        if (nexusShortcuts) {
+          nexusShortcuts.innerHTML = '';
+          sessions.forEach((s) => {
+            if (s.id === 'view-nexus') return;
+            const btn = document.createElement('button');
+            btn.className = 'v-pill hover:bg-white/10 border-white/10';
+            btn.onclick = () => {
+              const visibleIndex = sessions.findIndex(item => item.id === s.id);
+              if (typeof Navigation !== 'undefined' && Navigation.to) Navigation.to(visibleIndex);
+            };
+            btn.innerHTML = `<span class="icon inline-block w-4 h-4 text-white/70" data-icon="${s.icon}"></span> ${s.title}`;
+            nexusShortcuts.appendChild(btn);
+          });
+        }
+      },
+
+      injectContent() {
+        const targetId = document.getElementById('dev-inject-target').value;
+        const fileInput = document.getElementById('dev-file-input');
+        const codeInline = document.getElementById('dev-code-inline').value;
+
+        if (fileInput.files.length > 0) {
+          const file = fileInput.files[0];
+          const reader = new FileReader();
+          reader.onload = (e) => this.processAndInject(targetId, e.target.result, file.name);
+          reader.readAsText(file);
+        } else if (codeInline.trim() !== '') {
+          this.processAndInject(targetId, codeInline, 'Custom Script');
+        } else {
+          window.toast?.('⚠ Selecione um arquivo ou insira o código.');
+        }
+      },
+
+      processAndInject(targetId, content, title) {
+        window.Kit?.mount('universe');
+        let container;
+        if (targetId === 'NEW_SESSION') {
+          const newId = 'view-custom-' + Date.now();
+          container = document.createElement('section');
+          container.className = 'screen-panel pt-24 px-4';
+          container.id = newId;
+          container.setAttribute('data-title', title.replace(/\.[^/.]+$/, ""));
+          container.setAttribute('data-icon', 'code');
+          document.getElementById('universe-viewport').appendChild(container);
+        } else {
+          container = document.getElementById(targetId);
+          if (!container) return;
+        }
+
+        if (!content.includes('<html') && !content.includes('<div') && !content.includes('<section')) {
+          const scriptEl = document.createElement('script');
+          scriptEl.textContent = content;
+          container.appendChild(scriptEl);
+        } else {
+          const wrapper = document.createElement('div');
+          wrapper.className = 'max-w-5xl mx-auto pb-24 v-glass p-6 rounded-[78px]';
+          wrapper.innerHTML = content;
+          container.appendChild(wrapper);
+
+          Array.from(wrapper.querySelectorAll('script')).forEach(oldScript => {
+            const newScript = document.createElement('script');
+            Array.from(oldScript.attributes).forEach(attr => newScript.setAttribute(attr.name, attr.value));
+            newScript.appendChild(document.createTextNode(oldScript.innerHTML));
+            oldScript.parentNode.replaceChild(newScript, oldScript);
+          });
+        }
+
+        window.toast?.(`🚀 Injetado em #${container.id}`);
+        this.refreshSessionsList();
+      },
+
+      createIFSW() {
+        const url = document.getElementById('dev-ifsw-url').value;
+        const title = document.getElementById('dev-ifsw-title').value || 'App Session';
+        if (!url) return window.toast?.('⚠ Informe a URL.');
+        iFSw.createSessionWindow({ title, src: url, icon: '🖥️' });
+        this.toggle();
+      },
+
+      launchSementeApp() {
+        iFSw.createSessionWindow({
+          title: "INFODOSE 369",
+          icon: "🌱",
+          srcdoc: SEMENTE_APP_SRCDOC
+        });
+        if (this.isOpen) this.toggle();
+      }
+    };
+
+    document.addEventListener('click', (event) => {
+      const panel = document.getElementById('dev-panel');
+      const trigger = event.target.closest('[onclick="DevPanel.toggle()"]');
+      if (DevPanel.isOpen && panel && !panel.contains(event.target) && !trigger) {
+        DevPanel.toggle();
+      }
+    });
+
+    window.addEventListener('DOMContentLoaded', () => {
+      setTimeout(() => DevPanel.updateNavigationUI(), 500);
+    });
+  </script>
