@@ -1,0 +1,1360 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DROP → INLINE HTML · Importar &amp; Baixar</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap');
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    :root {
+      --bg: #050607;
+      --panel: #0b0e12;
+      --panel2: #11161c;
+      --line: #252c34;
+      --text: #eef3f7;
+      --muted: #89939d;
+      --cyan: #00f5d4;
+      --purple: #9b6cff;
+      --orange: #ff9f43;
+      --pink: #ff4d9d;
+      --green: #5dff8a;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at 12% 0%, rgba(0, 245, 212, 0.08), transparent 36%),
+        radial-gradient(circle at 90% 100%, rgba(155, 108, 255, 0.1), transparent 42%),
+        var(--bg);
+      color: var(--text);
+      font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      overflow-x: hidden;
+    }
+
+    .app {
+      width: min(1160px, 100%);
+      margin: 0 auto;
+      padding: 16px;
+    }
+
+    .dropzone {
+      border: 1px dashed #3b4650;
+      border-radius: 18px;
+      padding: 20px;
+      text-align: center;
+      background: rgba(255, 255, 255, 0.025);
+      transition: border-color 0.2s ease, background-color 0.2s ease;
+    }
+
+    .dropzone.drag {
+      border-color: var(--cyan);
+      background: rgba(0, 245, 212, 0.06);
+    }
+
+    .card {
+      background: linear-gradient(145deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.012));
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      overflow: hidden;
+    }
+
+    textarea.code-area {
+      display: block;
+      width: 100%;
+      min-height: 280px;
+      resize: vertical;
+      border: 0;
+      outline: 0;
+      padding: 14px;
+      background: #07090c;
+      color: #dbe5eb;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.55;
+    }
+
+    textarea.inline-out {
+      color: #bafff4;
+    }
+
+    button,
+    label.btn-action,
+    input.ui-input {
+      border: 1px solid var(--line);
+      background: var(--panel2);
+      color: var(--text);
+      border-radius: 10px;
+      font-size: 11px;
+      font-weight: 800;
+      transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.1s ease;
+    }
+
+    button,
+    label.btn-action {
+      padding: 10px 12px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      user-select: none;
+    }
+
+    button:hover,
+    label.btn-action:hover {
+      border-color: var(--cyan);
+    }
+
+    button:active,
+    label.btn-action:active {
+      transform: scale(0.99);
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--cyan);
+      color: #00120e;
+      border-color: var(--cyan);
+    }
+
+    .btn-green {
+      border-color: rgba(93, 255, 138, 0.45);
+      color: #8affaa;
+      background: rgba(93, 255, 138, 0.08);
+    }
+
+    .btn-orange {
+      border-color: rgba(255, 159, 67, 0.45);
+      color: #ffc27c;
+      background: rgba(255, 159, 67, 0.08);
+    }
+
+    .btn-purple {
+      border-color: rgba(155, 108, 255, 0.45);
+      color: #c9b6ff;
+      background: rgba(155, 108, 255, 0.08);
+    }
+
+    .btn-pink {
+      border-color: rgba(255, 77, 157, 0.45);
+      color: #ff8fc2;
+      background: rgba(255, 77, 157, 0.08);
+    }
+
+    .ext-check {
+      accent-color: var(--cyan);
+      width: 15px;
+      height: 15px;
+      cursor: pointer;
+      flex-shrink: 0;
+      margin-top: 6px;
+    }
+
+    .ext-url-input {
+      width: 100%;
+      background: rgba(255, 255, 255, 0.025);
+      border: 1px solid rgba(255, 159, 67, 0.24);
+      color: #ffc27c;
+      padding: 6px 9px;
+      font-size: 11px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      border-radius: 8px;
+      outline: 0;
+    }
+
+    .ext-url-input:focus {
+      border-color: var(--cyan);
+      background: rgba(0, 245, 212, 0.04);
+      color: #eef3f7;
+    }
+
+    .status-pill {
+      font-size: 9.5px;
+      font-weight: 800;
+      padding: 3px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .status-pill.pending {
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--muted);
+      border: 1px solid var(--line);
+    }
+
+    .status-pill.loading {
+      background: rgba(155, 108, 255, 0.14);
+      color: #c9b6ff;
+      border: 1px solid rgba(155, 108, 255, 0.35);
+    }
+
+    .status-pill.ok {
+      background: rgba(93, 255, 138, 0.14);
+      color: var(--green);
+      border: 1px solid rgba(93, 255, 138, 0.35);
+    }
+
+    .status-pill.fail {
+      background: rgba(255, 77, 157, 0.14);
+      color: #ff8fc2;
+      border: 1px solid rgba(255, 77, 157, 0.35);
+    }
+
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.82);
+      z-index: 50;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .modal-backdrop.show {
+      display: flex;
+    }
+  </style>
+</head>
+<body>
+  <div class="app space-y-4">
+    <!-- Cabeçalho -->
+    <header class="pt-2 pb-1">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 class="text-2xl sm:text-4xl font-black tracking-tight flex items-center gap-2">
+            <span>DROP</span>
+            <span style="color: var(--cyan);">→</span>
+            <span>INLINE HTML</span>
+          </h1>
+          <p class="text-xs sm:text-sm mt-1" style="color: var(--muted);">
+            Importe ou cole o HTML, resolva externos com fallback direto na pasta fonte (Kodux78k / a-Infodose) e baixe o HTML inline.
+          </p>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="text-[10px] font-extrabold px-2.5 py-1 rounded-full border" style="color: var(--cyan); border-color: rgba(0,245,212,0.28); background: rgba(0,245,212,0.08);">
+            INLINE BUILDER
+          </span>
+        </div>
+      </div>
+    </header>
+
+      <!-- Dropzone para importar arquivo HTML -->
+    <div id="dropzone" class="dropzone">
+      <p class="text-sm font-extrabold">Solte seu arquivo HTML aqui para importar</p>
+      <p class="text-xs mt-1 mb-3.5" style="color: var(--muted);">
+        Detecta &lt;style&gt;, @import, &lt;link rel="stylesheet"&gt;, &lt;script&gt; inline e &lt;script src&gt; mantendo cada bloco separado.
+      </p>
+      <label class="btn-action btn-primary">
+        <span>📂 Importar arquivo HTML</span>
+        <input id="htmlFileInput" type="file" accept=".html,.htm,.txt,*/*" class="hidden">
+      </label>
+    </div>
+
+    <!-- Barra principal de ações rápidas -->
+    <div class="card p-3 sm:p-4">
+      <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
+        <div class="sm:col-span-5">
+          <label for="fileNameInput" class="block text-[10px] font-extrabold uppercase tracking-wider mb-1" style="color: var(--muted);">
+            Nome do arquivo de download
+          </label>
+          <div class="flex items-center gap-2">
+            <input id="fileNameInput" type="text" value="pagina-inline" class="ui-input w-full px-3 py-2 font-mono text-xs" style="color: var(--cyan);">
+            <span class="text-xs font-mono font-bold" style="color: var(--muted);">.html</span>
+          </div>
+        </div>
+
+        <div class="sm:col-span-7 flex flex-wrap gap-2 justify-start sm:justify-end sm:pt-4">
+          <button id="importAllBtn" class="btn-orange">⬇️ Importar &amp; Inline Todos</button>
+          <button id="downloadInlineBtn" class="btn-green">💾 Baixar HTML Inline</button>
+          <button id="copyInlineBtn">⧉ Copiar Inline</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Entrada e Saída HTML -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <!-- HTML Original -->
+      <section class="card flex flex-col">
+        <div class="flex items-center justify-between gap-2 px-4 py-3 border-b" style="border-color: var(--line);">
+          <span class="text-xs font-black tracking-wider uppercase">1. HTML Original (Colar / Importar)</span>
+          <span id="sourceStats" class="text-[10px] font-bold px-2 py-0.5 rounded-full" style="background: rgba(255,255,255,0.06); color: var(--muted);">
+            0 chars
+          </span>
+        </div>
+        <textarea id="sourceHtml" class="code-area flex-1" placeholder="Cole seu código HTML aqui ou clique em Importar arquivo HTML..."></textarea>
+        <div class="flex flex-wrap gap-2 p-3 border-t" style="border-color: var(--line);">
+          <button id="pasteClipboardBtn" class="btn-primary">📋 Colar do Clipboard</button>
+          <button id="analyzeBtn">⚡ Analisar Links</button>
+          <button id="clearAllBtn">🗑 Limpar</button>
+        </div>
+      </section>
+
+      <!-- HTML Inline Gerado -->
+      <section class="card flex flex-col">
+        <div class="flex items-center justify-between gap-2 px-4 py-3 border-b" style="border-color: var(--line);">
+          <span class="text-xs font-black tracking-wider uppercase" style="color: var(--cyan);">2. HTML Inline Pronto para Download</span>
+          <span id="inlineStats" class="text-[10px] font-bold px-2 py-0.5 rounded-full" style="background: rgba(0,245,212,0.1); color: var(--cyan);">
+            0 inline
+          </span>
+        </div>
+        <textarea id="inlineOutput" class="code-area inline-out flex-1" readonly placeholder="O HTML com os recursos aplicados inline no lugar exato aparece aqui..."></textarea>
+        <div class="flex flex-wrap gap-2 p-3 border-t" style="border-color: var(--line);">
+          <button id="downloadInlineBottomBtn" class="btn-green">💾 Baixar HTML Inline</button>
+          <button id="copyInlineBottomBtn">⧉ Copiar HTML Inline</button>
+        </div>
+      </section>
+    </div>
+
+    <!-- Painel de Recursos Externos para Inline -->
+    <section class="card">
+      <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b" style="border-color: var(--line);">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs font-black tracking-wider uppercase">Recursos Externos Detectados</span>
+          <span id="extSummaryBadge" class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full" style="background: rgba(255,159,67,0.12); color: #ffc27c; border: 1px solid rgba(255,159,67,0.3);">
+            0 detectados
+          </span>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button id="selectAllExtBtn" class="btn-purple">✓ Todos</button>
+          <button id="selectNoneExtBtn" class="btn-purple">✗ Nenhum</button>
+          <button id="importSelectedExtBtn" class="btn-orange">⬇️ Importar Marcados</button>
+          <button id="clearInlinesBtn" class="btn-pink">✕ Remover Inlines</button>
+        </div>
+      </div>
+
+      <div id="externalsContainer" class="p-4">
+        <div class="text-xs py-6 text-center" style="color: var(--muted);">
+          Cole ou importe um HTML com links externos (CSS/JS) para gerenciar o inline e o download.
+        </div>
+      </div>
+
+      <div class="px-4 pb-4 text-[11px] leading-relaxed" style="color: var(--muted);">
+        <strong style="color: #ffc27c;">Fallback automático na fonte:</strong> se o link <code>https://...</code> falhar, o importador tenta direto na pasta removendo prefixos como <code>https://kodux78k.bit.io/a-Infodose.com.br/</code>, <code>https://kodux78k.github.io/...</code> e <code>https://infodose.com.br/</code> (além de subpastas <code>css/</code> e <code>js/</code>). Blocos <b>STYLE</b> e <b>SCRIPT</b> já inline também aparecem para inspeção, edição ou download individual.
+      </div>
+    </section>
+
+    <!-- Barra de Status e Avisos -->
+    <div id="statusBar" class="card px-4 py-3 text-xs font-semibold" style="color: var(--muted);">
+      Aguardando HTML para análise e inline...
+    </div>
+  </div>
+
+  <!-- Input oculto para importar arquivo local de um item específico -->
+  <input id="singleFileInput" type="file" accept="*/*" class="hidden">
+
+  <!-- Modal para colar conteúdo manual em um item externo -->
+  <div id="pasteModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="pasteModalTitle">
+    <div class="card w-full max-w-2xl flex flex-col max-h-[88vh]">
+      <div class="flex items-start justify-between gap-3 px-4 py-3 border-b" style="border-color: var(--line);">
+        <div class="min-w-0">
+          <h2 id="pasteModalTitle" class="text-xs font-black tracking-wider uppercase">Colar Conteúdo para Inline</h2>
+          <p id="pasteModalUrl" class="text-[11px] font-mono break-all mt-1" style="color: var(--cyan);">—</p>
+        </div>
+        <button id="closePasteModalBtn" class="px-2.5 py-1.5 text-xs">✕</button>
+      </div>
+      <textarea id="pasteModalTextarea" class="code-area flex-1" placeholder="Cole aqui o código CSS ou JS para colocar inline..."></textarea>
+      <div class="flex flex-wrap items-center justify-end gap-2 p-3 border-t" style="border-color: var(--line);">
+        <button id="modalPickFileBtn" class="btn-purple">📁 Escolher do PC</button>
+        <button id="cancelPasteModalBtn">Cancelar</button>
+        <button id="confirmPasteModalBtn" class="btn-primary">↳ Aplicar Inline</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      /* =====================================================
+         REGRAS DE FALLBACK PARA FONTE / PASTA LOCAL
+         ===================================================== */
+      const SOURCE_PREFIX_RULES = [
+        /^https?:\/\/kodux78k\.bit\.io\/a-infodose\.com\.br\/+/i,
+        /^https?:\/\/kodux78k\.github\.io\/[^/]+\/+/i,
+        /^https?:\/\/(?:www\.)?infodose\.com\.br\/+/i
+      ];
+
+      /* =====================================================
+         ESTADO DA APLICAÇÃO
+         ===================================================== */
+      const state = {
+        fileName: "pagina-inline",
+        userNamedFile: false,
+        externals: [],
+        inlineHtml: "",
+        pendingFileId: null,
+        pendingPasteId: null
+      };
+
+      /* =====================================================
+         REFERÊNCIAS DO DOM
+         ===================================================== */
+      const dom = {
+        dropzone: document.getElementById("dropzone"),
+        htmlFileInput: document.getElementById("htmlFileInput"),
+        singleFileInput: document.getElementById("singleFileInput"),
+        fileNameInput: document.getElementById("fileNameInput"),
+        sourceHtml: document.getElementById("sourceHtml"),
+        inlineOutput: document.getElementById("inlineOutput"),
+        sourceStats: document.getElementById("sourceStats"),
+        inlineStats: document.getElementById("inlineStats"),
+        extSummaryBadge: document.getElementById("extSummaryBadge"),
+        externalsContainer: document.getElementById("externalsContainer"),
+        statusBar: document.getElementById("statusBar"),
+        importAllBtn: document.getElementById("importAllBtn"),
+        importSelectedExtBtn: document.getElementById("importSelectedExtBtn"),
+        selectAllExtBtn: document.getElementById("selectAllExtBtn"),
+        selectNoneExtBtn: document.getElementById("selectNoneExtBtn"),
+        clearInlinesBtn: document.getElementById("clearInlinesBtn"),
+        downloadInlineBtn: document.getElementById("downloadInlineBtn"),
+        downloadInlineBottomBtn: document.getElementById("downloadInlineBottomBtn"),
+        copyInlineBtn: document.getElementById("copyInlineBtn"),
+        copyInlineBottomBtn: document.getElementById("copyInlineBottomBtn"),
+        pasteClipboardBtn: document.getElementById("pasteClipboardBtn"),
+        analyzeBtn: document.getElementById("analyzeBtn"),
+        clearAllBtn: document.getElementById("clearAllBtn"),
+        pasteModal: document.getElementById("pasteModal"),
+        pasteModalUrl: document.getElementById("pasteModalUrl"),
+        pasteModalTextarea: document.getElementById("pasteModalTextarea"),
+        closePasteModalBtn: document.getElementById("closePasteModalBtn"),
+        cancelPasteModalBtn: document.getElementById("cancelPasteModalBtn"),
+        confirmPasteModalBtn: document.getElementById("confirmPasteModalBtn"),
+        modalPickFileBtn: document.getElementById("modalPickFileBtn")
+      };
+
+      /* =====================================================
+         UTILITÁRIOS
+         ===================================================== */
+      function setStatus(message, tone) {
+        dom.statusBar.textContent = message;
+        if (tone === "ok") {
+          dom.statusBar.style.color = "var(--cyan)";
+        } else if (tone === "warn") {
+          dom.statusBar.style.color = "var(--orange)";
+        } else if (tone === "err") {
+          dom.statusBar.style.color = "var(--pink)";
+        } else {
+          dom.statusBar.style.color = "var(--muted)";
+        }
+      }
+
+      function sanitizeBaseName(raw) {
+        if (!raw) return "pagina-inline";
+        let cleaned = String(raw).trim()
+          .replace(/\.html?$/i, "")
+          .replace(/[^a-zA-Z0-9._-]+/g, "-")
+          .replace(/^-+|-+$/g, "")
+          .replace(/-+/g, "-");
+        return cleaned || "pagina-inline";
+      }
+
+      function setFileName(raw, fromUser) {
+        if (fromUser) state.userNamedFile = true;
+        state.fileName = sanitizeBaseName(raw);
+        if (dom.fileNameInput.value !== state.fileName) {
+          dom.fileNameInput.value = state.fileName;
+        }
+      }
+
+      function detectTitleAsFileName(htmlText) {
+        if (state.userNamedFile || !htmlText) return;
+        const match = htmlText.match(/<title[^>]*>([^<]+)<\/title>/i);
+        if (match && match[1] && match[1].trim()) {
+          setFileName(match[1].trim() + "-inline", false);
+        }
+      }
+
+      function escapeHtml(str) {
+        return String(str).replace(/[&<>"']/g, function (ch) {
+          return {
+            "&": "&amp;",
+            "<": "&lt;",
+            ">": "&gt;",
+            '"': "&quot;",
+            "'": "&#39;"
+          }[ch];
+        });
+      }
+
+      function escapeAttr(str) {
+        return String(str).replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+      }
+
+      function escapeRegex(str) {
+        return String(str).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      }
+
+      function nameFromUrl(url, fallbackExt) {
+        if (!url) return "recurso" + (fallbackExt ? "." + fallbackExt : "");
+        try {
+          let pathname = url;
+          if (/^[a-z]+:\/\//i.test(url)) {
+            pathname = new URL(url).pathname;
+          } else {
+            pathname = url.split("?")[0].split("#")[0];
+          }
+          const segments = pathname.split("/").filter(Boolean);
+          let file = (segments[segments.length - 1] || "").replace(/[^a-zA-Z0-9._-]/g, "_");
+          if (!file) return "recurso" + (fallbackExt ? "." + fallbackExt : "");
+          if (!/\.[a-z0-9]+$/i.test(file) && fallbackExt) {
+            file += "." + fallbackExt;
+          }
+          return file;
+        } catch (_err) {
+          return "recurso" + (fallbackExt ? "." + fallbackExt : "");
+        }
+      }
+
+      function triggerDownload(filename, content) {
+        const blob = new Blob([content], { type: "text/html;charset=utf-8" });
+        const objectUrl = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = objectUrl;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(function () {
+          URL.revokeObjectURL(objectUrl);
+        }, 1500);
+      }
+
+      async function copyToClipboard(text, successMsg) {
+        if (!text || !text.trim()) {
+          setStatus("Nada para copiar ainda. Cole ou importe um HTML primeiro.", "warn");
+          return;
+        }
+        try {
+          await navigator.clipboard.writeText(text);
+          setStatus(successMsg, "ok");
+        } catch (_err) {
+          const temp = document.createElement("textarea");
+          temp.value = text;
+          temp.style.position = "fixed";
+          temp.style.opacity = "0";
+          document.body.appendChild(temp);
+          temp.select();
+          try {
+            document.execCommand("copy");
+            setStatus(successMsg, "ok");
+          } catch (__err) {
+            setStatus("Não foi possível acessar o clipboard automaticamente.", "warn");
+          }
+          temp.remove();
+        }
+      }
+
+      /* =====================================================
+         EXTRAÇÃO DE RECURSOS E BLOCOS DO HTML
+         ===================================================== */
+      function extractExternalsFromHtml(htmlText) {
+        const list = [];
+        if (!htmlText || !htmlText.trim()) return list;
+
+        let doc;
+        try {
+          doc = new DOMParser().parseFromString(htmlText, "text/html");
+        } catch (_err) {
+          return list;
+        }
+
+        // 1) <link rel="stylesheet" href="...">
+        Array.from(doc.querySelectorAll('link[rel="stylesheet"]')).forEach(function (linkEl, idx) {
+          const href = (linkEl.getAttribute("href") || "").trim();
+          if (href) {
+            list.push({
+              type: "css-link",
+              url: href,
+              sourceUrl: href,
+              from: "link #" + (idx + 1),
+              isEmbedded: false,
+              initialContent: ""
+            });
+          }
+        });
+
+        // 2) <style> (bloco inline + possíveis @import internos)
+        const styles = Array.from(doc.querySelectorAll("style"));
+        styles.forEach(function (styleEl, styleIndex) {
+          const cssContent = styleEl.textContent || "";
+          const styleIdAttr = styleEl.getAttribute("id");
+          const styleLabel = styleIdAttr
+            ? "style #" + (styleIndex + 1) + " (#" + styleIdAttr + ")"
+            : "style #" + (styleIndex + 1);
+
+          // Registra o próprio bloco <style> para visualização/edição/download
+          if (cssContent.trim()) {
+            list.push({
+              type: "style-block",
+              url: styleIdAttr ? styleIdAttr + ".css" : "style-" + (styleIndex + 1) + ".css",
+              sourceUrl: "style-block::" + styleIndex,
+              from: styleLabel,
+              styleIndex: styleIndex,
+              isEmbedded: true,
+              initialContent: cssContent.replace(/^\s+|\s+$/g, "")
+            });
+          }
+
+          // Detecta @import dentro do <style>
+          const importRegex = /@import\s+(?:url\(\s*)?['"]?([^'")\s;]+)['"]?\s*\)?[^;]*;/gi;
+          let match;
+          while ((match = importRegex.exec(cssContent)) !== null) {
+            const importUrl = (match[1] || "").trim();
+            if (importUrl) {
+              list.push({
+                type: "css-import",
+                url: importUrl,
+                sourceUrl: importUrl,
+                from: styleLabel,
+                styleIndex: styleIndex,
+                matchedText: match[0],
+                isEmbedded: false,
+                initialContent: ""
+              });
+            }
+          }
+        });
+
+        // 3) <script> (externos com src + blocos inline)
+        let extScriptCount = 0;
+        let inlineScriptCount = 0;
+        Array.from(doc.querySelectorAll("script")).forEach(function (scriptEl, scriptIndex) {
+          const src = (scriptEl.getAttribute("src") || "").trim();
+          const scriptIdAttr = scriptEl.getAttribute("id");
+          if (src) {
+            extScriptCount++;
+            list.push({
+              type: "js-src",
+              url: src,
+              sourceUrl: src,
+              from: "script #" + (scriptIndex + 1) + " (ext #" + extScriptCount + ")",
+              scriptIndex: scriptIndex,
+              isEmbedded: false,
+              initialContent: ""
+            });
+          } else {
+            const jsContent = (scriptEl.textContent || "").trim();
+            if (jsContent) {
+              inlineScriptCount++;
+              const label = scriptIdAttr
+                ? "script #" + (scriptIndex + 1) + " (#" + scriptIdAttr + ")"
+                : "script #" + (scriptIndex + 1) + " (inline #" + inlineScriptCount + ")";
+              list.push({
+                type: "script-block",
+                url: scriptIdAttr ? scriptIdAttr + ".js" : "script-" + (scriptIndex + 1) + ".js",
+                sourceUrl: "script-block::" + scriptIndex,
+                from: label,
+                scriptIndex: scriptIndex,
+                isEmbedded: true,
+                initialContent: jsContent
+              });
+            }
+          }
+        });
+
+        // Atribui IDs únicos mantendo ocorrência na ordem do documento
+        const seenCounts = {};
+        return list.map(function (item) {
+          const baseKey = item.type + "::" + item.sourceUrl + "::" + (item.from || "");
+          seenCounts[baseKey] = (seenCounts[baseKey] || 0) + 1;
+          return {
+            id: baseKey + "#" + seenCounts[baseKey],
+            type: item.type,
+            url: item.url,
+            sourceUrl: item.sourceUrl,
+            from: item.from || "",
+            styleIndex: item.styleIndex,
+            scriptIndex: item.scriptIndex,
+            matchedText: item.matchedText || "",
+            isEmbedded: Boolean(item.isEmbedded),
+            status: item.isEmbedded ? "ok" : "pending",
+            selected: true,
+            content: item.isEmbedded ? item.initialContent : ""
+          };
+        });
+      }
+
+      function mergeExternals(freshList) {
+        const previousById = {};
+        state.externals.forEach(function (item) {
+          previousById[item.id] = item;
+        });
+
+        return freshList.map(function (fresh) {
+          const prev = previousById[fresh.id];
+          if (!prev) return fresh;
+          return {
+            ...fresh,
+            url: prev.url || fresh.url,
+            content: prev.content || fresh.content || "",
+            status: prev.status === "loading" ? (fresh.isEmbedded ? "ok" : "pending") : prev.status,
+            selected: typeof prev.selected === "boolean" ? prev.selected : true
+          };
+        });
+      }
+
+      /* =====================================================
+         FALLBACK DIRETO NA PASTA FONTE (KODUX78K / A-INFOSE)
+         ===================================================== */
+      function buildFallbackUrls(rawUrl, type) {
+        if (!rawUrl) return [];
+        const clean = String(rawUrl).trim();
+        const candidates = [];
+
+        function pushCandidate(candidate) {
+          if (candidate && candidate !== clean && candidates.indexOf(candidate) === -1) {
+            candidates.push(candidate);
+          }
+        }
+
+        let relativePath = "";
+
+        // Regras específicas: remove prefixo completo e vai direto na pasta fonte
+        for (let i = 0; i < SOURCE_PREFIX_RULES.length; i++) {
+          const rx = SOURCE_PREFIX_RULES[i];
+          if (rx.test(clean)) {
+            relativePath = clean.replace(rx, "").replace(/^\/+/, "");
+            break;
+          }
+        }
+
+        // Regra geral: remove https://host/ e usa o caminho da pasta
+        if (!relativePath) {
+          try {
+            if (/^[a-z]+:\/\//i.test(clean)) {
+              const parsed = new URL(clean);
+              relativePath = (parsed.pathname + parsed.search).replace(/^\/+/, "");
+            }
+          } catch (_err) {
+            // Ignora URLs malformadas
+          }
+        }
+
+        if (relativePath) {
+          const cleanNoQuery = relativePath.split("?")[0].split("#")[0];
+          const fileNameOnly = cleanNoQuery.split("/").pop();
+
+          pushCandidate(relativePath);
+          pushCandidate("./" + relativePath);
+
+          if (cleanNoQuery !== relativePath) {
+            pushCandidate(cleanNoQuery);
+            pushCandidate("./" + cleanNoQuery);
+          }
+
+          // Tenta também o nome do arquivo direto na raiz e nas subpastas padrão
+          if (fileNameOnly && fileNameOnly !== cleanNoQuery) {
+            pushCandidate(fileNameOnly);
+            pushCandidate("./" + fileNameOnly);
+          }
+
+          const targetFile = fileNameOnly || cleanNoQuery;
+          if (targetFile) {
+            const subdirs = type === "js-src"
+              ? ["js", "js/modules", "scripts", "assets/js", "assets"]
+              : ["css", "styles", "assets/css", "assets"];
+            subdirs.forEach(function (dir) {
+              pushCandidate(dir + "/" + targetFile);
+              pushCandidate("./" + dir + "/" + targetFile);
+            });
+          }
+        }
+
+        return candidates;
+      }
+
+      async function fetchResourceWithFallback(url, type) {
+        const attempts = [url].concat(buildFallbackUrls(url, type));
+        let lastError = null;
+
+        for (let i = 0; i < attempts.length; i++) {
+          const targetUrl = attempts[i];
+          try {
+            const response = await fetch(targetUrl, { mode: "cors" });
+            if (!response.ok) {
+              throw new Error("HTTP " + response.status);
+            }
+            const text = await response.text();
+            return {
+              text: text,
+              resolvedUrl: targetUrl,
+              usedFallback: i > 0
+            };
+          } catch (err) {
+            lastError = err;
+          }
+        }
+
+        throw lastError || new Error("Falha ao buscar recurso");
+      }
+
+      /* =====================================================
+         CONSTRUÇÃO DO HTML INLINE NO LUGAR EXATO
+         ===================================================== */
+      function buildInlineHtml(rawHtml, externalsList) {
+        if (!rawHtml || !rawHtml.trim()) return "";
+
+        let doc;
+        try {
+          doc = new DOMParser().parseFromString(rawHtml, "text/html");
+        } catch (_err) {
+          return rawHtml;
+        }
+
+        // Aplica primeiro edições diretas em <style> e <script> já embutidos
+        externalsList.forEach(function (ext) {
+          if (ext.type === "style-block" && typeof ext.styleIndex === "number" && ext.content) {
+            const styleNodes = doc.querySelectorAll("style");
+            const targetStyle = styleNodes[ext.styleIndex];
+            if (targetStyle) {
+              targetStyle.textContent = "\n" + ext.content.replace(/<\/style/gi, "<\\/style") + "\n";
+            }
+          } else if (ext.type === "script-block" && typeof ext.scriptIndex === "number" && ext.content) {
+            const scriptNodes = doc.querySelectorAll("script");
+            const targetScript = scriptNodes[ext.scriptIndex];
+            if (targetScript && !targetScript.getAttribute("src")) {
+              targetScript.textContent = "\n" + ext.content.replace(/<\/script/gi, "<\\/script") + "\n";
+            }
+          }
+        });
+
+        // Aplica recursos externos (@import, <link>, <script src>) no ponto exato
+        externalsList.forEach(function (ext) {
+          if (!ext.content || ext.isEmbedded) return;
+
+          if (ext.type === "css-import") {
+            const styleNodes = doc.querySelectorAll("style");
+            const targetStyle = typeof ext.styleIndex === "number" ? styleNodes[ext.styleIndex] : null;
+            if (targetStyle) {
+              const rx = new RegExp(
+                "@import\\s+(?:url\\(\\s*)?['\"]?" + escapeRegex(ext.sourceUrl) + "['\"]?\\s*\\)?[^;]*;",
+                "gi"
+              );
+              targetStyle.textContent = targetStyle.textContent.replace(rx, ext.content);
+            }
+          } else if (ext.type === "css-link") {
+            Array.from(doc.querySelectorAll('link[rel="stylesheet"]')).forEach(function (linkEl) {
+              const href = (linkEl.getAttribute("href") || "").trim();
+              if (href === ext.sourceUrl || href === ext.url) {
+                const inlineStyle = doc.createElement("style");
+                inlineStyle.setAttribute("data-inline-source", ext.url);
+                inlineStyle.textContent = ext.content.replace(/<\/style/gi, "<\\/style");
+                linkEl.replaceWith(inlineStyle);
+              }
+            });
+          } else if (ext.type === "js-src") {
+            Array.from(doc.querySelectorAll("script[src]")).forEach(function (scriptEl) {
+              const src = (scriptEl.getAttribute("src") || "").trim();
+              if (src === ext.sourceUrl || src === ext.url) {
+                const inlineScript = doc.createElement("script");
+                Array.from(scriptEl.attributes).forEach(function (attr) {
+                  if (attr.name !== "src") {
+                    inlineScript.setAttribute(attr.name, attr.value);
+                  }
+                });
+                inlineScript.setAttribute("data-inline-source", ext.url);
+                inlineScript.textContent = ext.content.replace(/<\/script/gi, "<\\/script");
+                scriptEl.replaceWith(inlineScript);
+              }
+            });
+          }
+        });
+
+        const hasDoctype = /^\s*<!doctype/i.test(rawHtml);
+        return (hasDoctype ? "<!DOCTYPE html>\n" : "") + doc.documentElement.outerHTML;
+      }
+
+      /* =====================================================
+         RENDERIZAÇÃO DA INTERFACE
+         ===================================================== */
+      function renderExternalsList() {
+        const list = state.externals;
+        const total = list.length;
+
+        if (!total) {
+          dom.extSummaryBadge.textContent = "0 detectados";
+          dom.externalsContainer.innerHTML =
+            '<div class="text-xs py-6 text-center" style="color: var(--muted);">' +
+            "Nenhum recurso ou bloco style/script encontrado no HTML atual." +
+            "</div>";
+          return;
+        }
+
+        const okCount = list.filter(function (e) { return e.status === "ok"; }).length;
+        const failCount = list.filter(function (e) { return e.status === "fail"; }).length;
+        const loadingCount = list.filter(function (e) { return e.status === "loading"; }).length;
+        const pendingCount = total - okCount - failCount - loadingCount;
+        const selectedCount = list.filter(function (e) { return e.selected; }).length;
+
+        dom.extSummaryBadge.textContent =
+          total + " item(ns) · " +
+          okCount + " inline · " +
+          failCount + " falha · " +
+          pendingCount + " pendente · " +
+          selectedCount + " marcado(s)";
+
+        const rowsHtml = list.map(function (ext) {
+          const typeLabel = {
+            "css-link": "LINK CSS",
+            "css-import": "@IMPORT",
+            "style-block": "STYLE",
+            "js-src": "SCRIPT SRC",
+            "script-block": "SCRIPT"
+          }[ext.type] || ext.type;
+
+          const pillClass =
+            ext.status === "ok" ? "ok" :
+            ext.status === "fail" ? "fail" :
+            ext.status === "loading" ? "loading" : "pending";
+
+          const pillLabel =
+            ext.status === "ok" ? "INLINE" :
+            ext.status === "fail" ? "FALHA" :
+            ext.status === "loading" ? "BUSCANDO" : "PENDENTE";
+
+          const isJs = ext.type === "js-src" || ext.type === "script-block";
+          const fileLabel = nameFromUrl(ext.url, isJs ? "js" : "css");
+          const idAttr = escapeAttr(ext.id);
+
+          return (
+            '<div class="flex flex-col sm:flex-row sm:items-start gap-2.5 py-3 border-b last:border-b-0" style="border-color: rgba(255,255,255,0.06);">' +
+              '<div class="flex items-center gap-2 sm:pt-0.5">' +
+                '<input type="checkbox" class="ext-check" data-id="' + idAttr + '"' + (ext.selected ? " checked" : "") + ' aria-label="Selecionar ' + escapeAttr(fileLabel) + '">' +
+                '<span class="text-[9px] font-black px-2 py-1 rounded-md shrink-0" style="background: rgba(255,159,67,0.12); color: #ffc27c; border: 1px solid rgba(255,159,67,0.3);">' +
+                  escapeHtml(typeLabel) +
+                '</span>' +
+              '</div>' +
+              '<div class="flex-1 min-w-0 space-y-1.5">' +
+                '<div class="flex flex-wrap items-baseline gap-2">' +
+                  '<span class="text-xs font-extrabold truncate" style="color: var(--cyan);">' + escapeHtml(fileLabel) + '</span>' +
+                  (ext.from ? '<span class="text-[10px] font-semibold" style="color: var(--muted);">' + escapeHtml(ext.from) + '</span>' : "") +
+                '</div>' +
+                '<input type="text" class="ext-url-input" data-id="' + idAttr + '" value="' + escapeAttr(ext.url) + '" spellcheck="false" aria-label="URL ou nome do arquivo">' +
+              '</div>' +
+              '<div class="flex flex-wrap items-center gap-1.5 sm:justify-end shrink-0">' +
+                '<span class="status-pill ' + pillClass + '">' + pillLabel + '</span>' +
+                (!ext.isEmbedded
+                  ? '<button type="button" class="px-2.5 py-1.5 text-[10px]" data-action="import" data-id="' + idAttr + '" title="Importar e aplicar inline">⬇️</button>'
+                  : "") +
+                '<button type="button" class="px-2.5 py-1.5 text-[10px]" data-action="paste" data-id="' + idAttr + '" title="Ver / Editar / Colar conteúdo">📋</button>' +
+                '<button type="button" class="px-2.5 py-1.5 text-[10px]" data-action="file" data-id="' + idAttr + '" title="Substituir por arquivo do computador">📁</button>' +
+                (ext.content
+                  ? '<button type="button" class="btn-green px-2.5 py-1.5 text-[10px]" data-action="download-part" data-id="' + idAttr + '" title="Baixar este CSS/JS separado">💾</button>'
+                  : "") +
+                (!ext.isEmbedded && ext.content
+                  ? '<button type="button" class="btn-pink px-2.5 py-1.5 text-[10px]" data-action="remove" data-id="' + idAttr + '" title="Remover inline">✕</button>'
+                  : "") +
+              '</div>' +
+            '</div>'
+          );
+        }).join("");
+
+        dom.externalsContainer.innerHTML = rowsHtml;
+      }
+
+      function refreshAll() {
+        const raw = dom.sourceHtml.value;
+        state.inlineHtml = buildInlineHtml(raw, state.externals);
+        dom.inlineOutput.value = state.inlineHtml;
+
+        const inlineCount = state.externals.filter(function (e) { return e.status === "ok" && e.content; }).length;
+        dom.sourceStats.textContent = raw.length + " chars";
+        dom.inlineStats.textContent = inlineCount + " / " + state.externals.length + " inline";
+
+        renderExternalsList();
+      }
+
+      function analyzeSource() {
+        detectTitleAsFileName(dom.sourceHtml.value);
+        const extracted = extractExternalsFromHtml(dom.sourceHtml.value);
+        state.externals = mergeExternals(extracted);
+        refreshAll();
+
+        if (!dom.sourceHtml.value.trim()) {
+          setStatus("Cole ou importe um código HTML para começar.");
+        } else {
+          setStatus(
+            "Análise concluída: " + state.externals.length + " recurso(s) externo(s) encontrado(s).",
+            "ok"
+          );
+        }
+      }
+
+      /* =====================================================
+         AÇÕES DE IMPORTAÇÃO / INLINE
+         ===================================================== */
+      async function importSingleExternal(id) {
+        const ext = state.externals.find(function (item) { return item.id === id; });
+        if (!ext) return false;
+
+        ext.status = "loading";
+        renderExternalsList();
+
+        try {
+          const result = await fetchResourceWithFallback(ext.url, ext.type);
+          ext.content = result.text;
+          ext.url = result.resolvedUrl;
+          ext.status = "ok";
+          refreshAll();
+          setStatus(
+            result.usedFallback
+              ? "Inline ok via fonte/pasta (" + result.resolvedUrl + ") para: " + ext.sourceUrl
+              : "Inline aplicado de: " + result.resolvedUrl,
+            "ok"
+          );
+          return true;
+        } catch (err) {
+          ext.status = "fail";
+          refreshAll();
+          setStatus(
+            "Falha ao importar " + ext.url + " (" + (err && err.message ? err.message : "erro") + "). Use 📋 ou 📁 para aplicar inline.",
+            "warn"
+          );
+          return false;
+        }
+      }
+
+      async function importBatch(onlySelected) {
+        const targets = state.externals.filter(function (item) {
+          if (item.status === "ok" && item.content) return false;
+          return onlySelected ? item.selected : true;
+        });
+
+        if (!targets.length) {
+          setStatus("Nenhum recurso pendente para importar.", "warn");
+          return;
+        }
+
+        let okCount = 0;
+        let failCount = 0;
+        setStatus("Importando " + targets.length + " recurso(s) com fallback na fonte...", "ok");
+
+        for (let i = 0; i < targets.length; i++) {
+          const ext = targets[i];
+          ext.status = "loading";
+          renderExternalsList();
+
+          try {
+            const result = await fetchResourceWithFallback(ext.url, ext.type);
+            ext.content = result.text;
+            ext.url = result.resolvedUrl;
+            ext.status = "ok";
+            okCount++;
+          } catch (_err) {
+            ext.status = "fail";
+            failCount++;
+          }
+          renderExternalsList();
+        }
+
+        refreshAll();
+        setStatus(
+          "Importação finalizada: " + okCount + " inline aplicado(s), " + failCount + " falha(s).",
+          failCount ? "warn" : "ok"
+        );
+      }
+
+      function clearAllInlineContents() {
+        let removed = 0;
+        state.externals.forEach(function (item) {
+          if (item.isEmbedded) return;
+          if (item.content) removed++;
+          item.content = "";
+          item.status = "pending";
+        });
+        refreshAll();
+        setStatus(removed + " conteúdo(s) externo(s) inline removido(s).", "ok");
+      }
+
+      function downloadSingleAsset(ext) {
+        if (!ext || !ext.content) {
+          setStatus("Este item ainda não possui conteúdo para baixar.", "warn");
+          return;
+        }
+        const isJs = ext.type === "js-src" || ext.type === "script-block";
+        const filename = nameFromUrl(ext.url, isJs ? "js" : "css");
+        const mime = isJs ? "application/javascript;charset=utf-8" : "text/css;charset=utf-8";
+        const blob = new Blob([ext.content], { type: mime });
+        const objectUrl = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = objectUrl;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(function () {
+          URL.revokeObjectURL(objectUrl);
+        }, 1500);
+        setStatus("Arquivo baixado: " + filename, "ok");
+      }
+
+      function downloadCurrentInlineHtml() {
+        const contentToSave = state.inlineHtml || dom.sourceHtml.value;
+        if (!contentToSave || !contentToSave.trim()) {
+          setStatus("Cole ou importe um HTML antes de fazer o download.", "warn");
+          return;
+        }
+        const finalName = sanitizeBaseName(dom.fileNameInput.value || state.fileName) + ".html";
+        triggerDownload(finalName, contentToSave);
+        const inlineCount = state.externals.filter(function (e) { return e.status === "ok" && e.content; }).length;
+        setStatus("Download iniciado: " + finalName + " (" + inlineCount + " recurso(s) inline).", "ok");
+      }
+
+      /* =====================================================
+         MODAL DE COLAGEM MANUAL & ARQUIVO LOCAL
+         ===================================================== */
+      function openPasteModal(id) {
+        const ext = state.externals.find(function (item) { return item.id === id; });
+        if (!ext) return;
+        state.pendingPasteId = id;
+        dom.pasteModalUrl.textContent = ext.url;
+        dom.pasteModalTextarea.value = ext.content || "";
+        dom.pasteModal.classList.add("show");
+        setTimeout(function () {
+          dom.pasteModalTextarea.focus();
+        }, 50);
+      }
+
+      function closePasteModal() {
+        dom.pasteModal.classList.remove("show");
+        state.pendingPasteId = null;
+      }
+
+      function applyManualContent(id, text, labelDesc) {
+        const ext = state.externals.find(function (item) { return item.id === id; });
+        if (!ext) return;
+        ext.content = text;
+        ext.status = "ok";
+        refreshAll();
+        setStatus("Inline aplicado (" + labelDesc + ") em: " + ext.url, "ok");
+      }
+
+      /* =====================================================
+         EVENTOS DA INTERFACE
+         ===================================================== */
+      dom.fileNameInput.addEventListener("input", function () {
+        setFileName(dom.fileNameInput.value, true);
+      });
+
+      dom.fileNameInput.addEventListener("blur", function () {
+        dom.fileNameInput.value = state.fileName;
+      });
+
+      let typingTimer = null;
+      dom.sourceHtml.addEventListener("input", function () {
+        clearTimeout(typingTimer);
+        typingTimer = setTimeout(analyzeSource, 250);
+      });
+
+      dom.analyzeBtn.addEventListener("click", analyzeSource);
+
+      dom.pasteClipboardBtn.addEventListener("click", async function () {
+        try {
+          const text = await navigator.clipboard.readText();
+          dom.sourceHtml.value = text;
+          analyzeSource();
+          setStatus("HTML colado do clipboard e analisado.", "ok");
+        } catch (_err) {
+          setStatus("Clipboard bloqueado pelo navegador. Cole direto na caixa de texto.", "warn");
+        }
+      });
+
+      dom.clearAllBtn.addEventListener("click", function () {
+        dom.sourceHtml.value = "";
+        dom.inlineOutput.value = "";
+        state.externals = [];
+        state.inlineHtml = "";
+        state.userNamedFile = false;
+        setFileName("pagina-inline", false);
+        refreshAll();
+        setStatus("Campos limpos. Pronto para novo HTML.");
+      });
+
+      async function handleHtmlFile(file) {
+        if (!file) return;
+        try {
+          const text = await file.text();
+          dom.sourceHtml.value = text;
+          setFileName(file.name.replace(/\.[^.]+$/, "") + "-inline", false);
+          analyzeSource();
+          setStatus("Arquivo \"" + file.name + "\" importado com sucesso.", "ok");
+        } catch (_err) {
+          setStatus("Não foi possível ler o arquivo selecionado.", "err");
+        }
+      }
+
+      dom.htmlFileInput.addEventListener("change", function (e) {
+        const file = e.target.files && e.target.files[0];
+        if (file) handleHtmlFile(file);
+        e.target.value = "";
+      });
+
+      dom.dropzone.addEventListener("dragover", function (e) {
+        e.preventDefault();
+        dom.dropzone.classList.add("drag");
+      });
+
+      dom.dropzone.addEventListener("dragleave", function () {
+        dom.dropzone.classList.remove("drag");
+      });
+
+      dom.dropzone.addEventListener("drop", function (e) {
+        e.preventDefault();
+        dom.dropzone.classList.remove("drag");
+        const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (file) handleHtmlFile(file);
+      });
+
+      dom.importAllBtn.addEventListener("click", function () {
+        importBatch(false);
+      });
+
+      dom.importSelectedExtBtn.addEventListener("click", function () {
+        importBatch(true);
+      });
+
+      dom.selectAllExtBtn.addEventListener("click", function () {
+        state.externals.forEach(function (item) { item.selected = true; });
+        renderExternalsList();
+        setStatus("Todos os recursos externos foram marcados.", "ok");
+      });
+
+      dom.selectNoneExtBtn.addEventListener("click", function () {
+        state.externals.forEach(function (item) { item.selected = false; });
+        renderExternalsList();
+        setStatus("Seleção de recursos externos limpa.", "ok");
+      });
+
+      dom.clearInlinesBtn.addEventListener("click", clearAllInlineContents);
+
+      dom.downloadInlineBtn.addEventListener("click", downloadCurrentInlineHtml);
+      dom.downloadInlineBottomBtn.addEventListener("click", downloadCurrentInlineHtml);
+
+      dom.copyInlineBtn.addEventListener("click", function () {
+        copyToClipboard(dom.inlineOutput.value, "HTML inline copiado para a área de transferência.");
+      });
+
+      dom.copyInlineBottomBtn.addEventListener("click", function () {
+        copyToClipboard(dom.inlineOutput.value, "HTML inline copiado para a área de transferência.");
+      });
+
+      // Delegação de eventos na lista de recursos externos
+      dom.externalsContainer.addEventListener("click", function (e) {
+        const actionBtn = e.target.closest("[data-action]");
+        if (!actionBtn) return;
+        const action = actionBtn.getAttribute("data-action");
+        const id = actionBtn.getAttribute("data-id");
+        if (!id) return;
+
+        if (action === "import") {
+          importSingleExternal(id);
+        } else if (action === "paste") {
+          openPasteModal(id);
+        } else if (action === "file") {
+          state.pendingFileId = id;
+          dom.singleFileInput.click();
+        } else if (action === "download-part") {
+          const ext = state.externals.find(function (item) { return item.id === id; });
+          if (ext) downloadSingleAsset(ext);
+        } else if (action === "remove") {
+          const ext = state.externals.find(function (item) { return item.id === id; });
+          if (ext && !ext.isEmbedded) {
+            ext.content = "";
+            ext.status = "pending";
+            refreshAll();
+            setStatus("Inline removido de: " + ext.url, "ok");
+          }
+        }
+      });
+
+      dom.externalsContainer.addEventListener("change", function (e) {
+        const checkbox = e.target.closest(".ext-check");
+        if (!checkbox) return;
+        const id = checkbox.getAttribute("data-id");
+        const ext = state.externals.find(function (item) { return item.id === id; });
+        if (!ext) return;
+        ext.selected = checkbox.checked;
+        renderExternalsList();
+      });
+
+      dom.externalsContainer.addEventListener("change", function (e) {
+        const urlInput = e.target.closest(".ext-url-input");
+        if (!urlInput) return;
+        const id = urlInput.getAttribute("data-id");
+        const ext = state.externals.find(function (item) { return item.id === id; });
+        if (!ext) return;
+        const nextUrl = urlInput.value.trim();
+        if (nextUrl && nextUrl !== ext.url) {
+          ext.url = nextUrl;
+          if (!ext.isEmbedded) {
+            ext.content = "";
+            ext.status = "pending";
+          }
+          refreshAll();
+          setStatus("Nome/URL atualizado para: " + nextUrl, "ok");
+        }
+      }, true);
+
+      dom.singleFileInput.addEventListener("change", async function (e) {
+        const file = e.target.files && e.target.files[0];
+        const targetId = state.pendingFileId;
+        state.pendingFileId = null;
+        e.target.value = "";
+        if (!file || !targetId) return;
+
+        try {
+          const text = await file.text();
+          applyManualContent(targetId, text, "arquivo " + file.name);
+        } catch (_err) {
+          setStatus("Falha ao ler o arquivo local.", "err");
+        }
+      });
+
+      // Eventos do modal de colagem manual
+      dom.closePasteModalBtn.addEventListener("click", closePasteModal);
+      dom.cancelPasteModalBtn.addEventListener("click", closePasteModal);
+      dom.pasteModal.addEventListener("click", function (e) {
+        if (e.target === dom.pasteModal) closePasteModal();
+      });
+
+      dom.modalPickFileBtn.addEventListener("click", function () {
+        if (!state.pendingPasteId) return;
+        state.pendingFileId = state.pendingPasteId;
+        closePasteModal();
+        dom.singleFileInput.click();
+      });
+
+      dom.confirmPasteModalBtn.addEventListener("click", function () {
+        if (!state.pendingPasteId) return;
+        const text = dom.pasteModalTextarea.value;
+        if (!text || !text.trim()) {
+          setStatus("Cole algum conteúdo antes de aplicar o inline.", "warn");
+          return;
+        }
+        const id = state.pendingPasteId;
+        closePasteModal();
+        applyManualContent(id, text, "conteúdo colado");
+      });
+
+      document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape" && dom.pasteModal.classList.contains("show")) {
+          closePasteModal();
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

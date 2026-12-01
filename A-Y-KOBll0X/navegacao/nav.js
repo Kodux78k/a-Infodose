@@ -1,0 +1,31 @@
+(() => {
+  const here = document.currentScript;
+  const root = new URL('./', here.src);
+  const app = document.body.dataset.construcao;
+  const path = slug => new URL('../construcoes/'+slug+'/index.html',root).href;
+  const nav = document.createElement('nav');
+  nav.className='cp-nav';
+  nav.setAttribute('aria-label','Navegação das construções');
+  const link=(name,url) => {const a=document.createElement('a');a.textContent=name;a.href=url;return a;};
+  nav.append(link('Workspace',path('workspace')),link('Motores',new URL('../motores/index.html',root)));
+  const extras=document.createElement('button'); extras.textContent='Extras';nav.append(extras);
+  document.body.append(nav);
+  const panel=document.createElement('dialog'); panel.className='cp-panel';
+  panel.innerHTML='<header><strong></strong><button type="button">Fechar</button></header><section></section>';
+  panel.querySelector('strong').textContent='Extras · '+app;
+  panel.querySelector('button').onclick=()=>panel.close();
+  extras.onclick=()=>panel.showModal();document.body.append(panel);
+  const content=panel.querySelector('section');
+  const related={header:['espaco','pilulas'],slicer:['livro','beauty'],chat:['origem','slicer'],lexico:['origem','livro'],pilulas:['beauty','books'],cortex:['workspace','stack'],symbolbar:['factory','header'],factory:['symbolbar','stack'],workspace:['livro','beauty','books'],books:['beauty','pilulas']};
+  for(const slug of related[app]||['workspace','livro','books'])content.append(link(slug,path(slug)));
+  const key='cp:css:'+app;
+  const sheet=document.createElement('style');document.head.append(sheet);
+  try{sheet.textContent=localStorage.getItem(key)||'';}catch{}
+  const editor=document.createElement('textarea');editor.setAttribute('aria-label','CSS desta construção');editor.placeholder='CSS desta construção';editor.value=sheet.textContent;
+  const suggest=document.createElement('select');suggest.setAttribute('aria-label','Sugestões de CSS');
+  for(const [label,val] of Object.entries({'Sugestões de CSS':'','Cor do arquétipo':':root { --kob-voice-primary: #81d8d0; }','Botões maiores':'button { min-height: 44px; }','Leitura':'main { line-height: 1.65; }'}))suggest.add(new Option(label,val));
+  suggest.onchange=()=>{if(suggest.value)editor.value+='\n'+suggest.value;suggest.selectedIndex=0;};
+  const save=document.createElement('button'),status=document.createElement('output');save.textContent='Aplicar e salvar CSS';
+  save.onclick=()=>{sheet.textContent=editor.value;try{localStorage.setItem(key,editor.value);status.textContent='CSS salvo';}catch{status.textContent='Aplicado nesta sessão';}};
+  content.append(suggest,editor,save,status);
+})();
