@@ -1,0 +1,967 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111114">
+<title>Ready Formatter</title>
+
+<style>
+:root{
+  --bg:#f4f4f2;--fg:#111114;--panel:#fff;--soft:#ececea;
+  --line:#d8d8d4;--muted:#6d6d68;--page:#fff;--callout:#f0f0ec;
+}
+html[data-theme="dark"]{
+  --bg:#0c0c0e;--fg:#f5f5f2;--panel:#151518;--soft:#202024;
+  --line:#303035;--muted:#9b9b9a;--page:#171719;--callout:#222226;
+}
+*{box-sizing:border-box}
+html,body{
+  margin:0;min-height:100%;background:var(--bg);color:var(--fg);
+  font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif
+}
+body{padding:max(12px,env(safe-area-inset-top)) 12px max(20px,env(safe-area-inset-bottom))}
+.app{width:min(100%,980px);margin:auto}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.brand{font-weight:800;letter-spacing:-.03em}
+.sub{color:var(--muted);font-size:12px;margin-top:3px}
+.actions,.templates,.options{display:flex;gap:7px;flex-wrap:wrap}
+button,.file-btn{
+  border:1px solid var(--line);background:var(--panel);color:var(--fg);
+  border-radius:14px;padding:9px 12px;cursor:pointer;font:inherit;font-size:13px
+}
+button:active,.file-btn:active{transform:scale(.98)}
+button.active{background:var(--fg);color:var(--bg)}
+.file-btn{display:inline-flex;align-items:center}
+input[type=file]{display:none}
+.switch{
+  display:flex;align-items:center;gap:7px;border:1px solid var(--line);
+  background:var(--panel);border-radius:14px;padding:7px 10px;font-size:12px;color:var(--muted)
+}
+.switch input{appearance:none;width:34px;height:19px;margin:0;border-radius:20px;background:var(--soft);position:relative}
+.switch input::after{
+  content:"";position:absolute;width:15px;height:15px;top:2px;left:2px;
+  border-radius:50%;background:var(--fg);transition:.18s
+}
+.switch input:checked::after{transform:translateX(15px)}
+.editor{
+  background:var(--panel);border:1px solid var(--line);border-radius:24px;padding:12px
+}
+textarea{
+  display:block;width:100%;min-height:43vh;resize:vertical;border:0;outline:0;
+  background:transparent;color:var(--fg);padding:12px;
+  font:16px/1.7 Georgia,"Times New Roman",serif
+}
+.template-bar{
+  margin:10px 0;padding:10px;border:1px solid var(--line);
+  border-radius:18px;background:var(--panel)
+}
+.template-title{font-size:11px;color:var(--muted);margin-bottom:8px}
+.template-btn{font-size:12px}
+.toolbar{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:8px 5px 2px;flex-wrap:wrap
+}
+.option{
+  display:flex;align-items:center;gap:6px;background:var(--soft);
+  border-radius:12px;padding:7px 9px;font-size:11px;color:var(--muted)
+}
+.option input{width:48px;border:0;outline:0;background:transparent;color:var(--fg)}
+.status{color:var(--muted);font-size:11px;padding:8px 3px}
+.export-bar{
+  display:flex;gap:7px;flex-wrap:wrap;margin:10px 0 16px
+}
+#preview{margin-top:10px}
+.page{
+  width:210mm;min-height:297mm;margin:0 auto 18px;padding:20mm 18mm;
+  background:var(--page);color:var(--fg);border-radius:5px;
+  box-shadow:0 12px 45px #0002;break-after:page
+}
+.chapter{margin:0 0 24px;font:700 27px/1.15 Georgia,"Times New Roman",serif}
+.subtitle{margin:22px 0 10px;font:700 18px/1.25 Georgia,"Times New Roman",serif}
+.para{margin:0 0 14px;font:16px/1.72 Georgia,"Times New Roman",serif;white-space:pre-wrap;overflow-wrap:anywhere}
+.callout{margin:17px 0;padding:14px 16px;border:1px solid var(--line);border-radius:15px;background:var(--callout)}
+.callout-label{
+  display:block;margin-bottom:5px;color:var(--muted);font:700 10px/1 monospace;
+  text-transform:uppercase;letter-spacing:.08em
+}
+.callout .para{margin:0}
+.page-number{position:relative;text-align:right;margin-top:25px;color:var(--muted);font:10px monospace}
+
+@media(max-width:700px){
+  .top{align-items:flex-start;flex-direction:column}
+  .actions{justify-content:flex-start}
+  .page{width:100%;min-height:0;padding:28px 22px 55px;border-radius:20px}
+}
+@media print{
+  body{padding:0;background:white}
+  .top,.editor,.template-bar,.status,.export-bar{display:none!important}
+  #preview{margin:0}
+  .page{margin:0;width:210mm;min-height:297mm;border-radius:0;box-shadow:none;color:#111;background:#fff}
+}
+</style>
+</head>
+
+<body>
+<main class="app">
+
+<header class="top">
+  <div>
+    <div class="brand">Ready Formatter</div>
+    <div class="sub">texto original intacto · estrutura sem reescrita</div>
+  </div>
+
+  <div class="actions">
+    <label class="file-btn">
+      Importar
+      <input id="file" type="file" accept=".txt,.md,text/plain,text/markdown">
+    </label>
+    <button id="paste">Paste</button>
+    <button id="downloadOriginal">Baixar original</button>
+
+    <label class="switch">
+      Dark
+      <input id="theme" type="checkbox">
+    </label>
+  </div>
+</header>
+
+
+<section class="editor">
+
+  <textarea id="input" spellcheck="false"
+    placeholder="Cole seu texto aqui..."></textarea>
+
+  <div class="template-bar">
+    <div class="template-title">TEMPLATE DE FORMATAÇÃO</div>
+
+    <div class="templates">
+      <button class="template-btn active" data-template="book">
+        Livro
+      </button>
+
+      <button class="template-btn" data-template="document">
+        Documento
+      </button>
+
+      <button class="template-btn" data-template="tts">
+        Narrativa TTS
+      </button>
+    </div>
+  </div>
+
+
+  <div class="toolbar">
+
+    <div class="options">
+
+      <label class="option">
+        mínimo
+        <input id="minWords" type="number" min="1" max="30" value="4">
+        palavras
+      </label>
+
+      <label class="option">
+        máximo
+        <input id="maxWords" type="number" min="3" max="40" value="12">
+        palavras
+      </label>
+
+      <label class="option">
+        subtítulo
+        <input id="subEvery" type="number" min="2" max="9" value="3">
+        parágrafos
+      </label>
+
+      <label class="option">
+        capítulo
+        <input id="chapterEvery" type="number" min="3" max="18" value="9">
+        parágrafos
+      </label>
+
+    </div>
+
+    <button id="format">Formatar</button>
+
+  </div>
+
+</section>
+
+
+<div id="status" class="status">
+  Nenhum texto processado.
+</div>
+
+
+<div class="export-bar">
+
+  <button id="copyResult">
+    Copiar resultado
+  </button>
+
+  <button id="downloadMd">
+    Download Markdown
+  </button>
+
+  <button id="downloadTxt">
+    Download TXT formatado
+  </button>
+
+  <button id="print">
+    PDF / A4
+  </button>
+
+</div>
+
+
+<section id="preview"></section>
+
+</main>
+
+
+<script>
+(() => {
+
+const $ = id => document.getElementById(id);
+
+const input = $("input");
+const preview = $("preview");
+const status = $("status");
+
+let currentTemplate = "book";
+let lastDocument = null;
+
+
+/* =========================================================
+   TEXTO ORIGINAL
+   ========================================================= */
+
+function wordCount(text){
+  const found = text.match(/\S+/g);
+  return found ? found.length : 0;
+}
+
+
+function sentenceEnd(ch){
+  return ch === "." ||
+         ch === "!" ||
+         ch === "?" ||
+         ch === "…";
+}
+
+
+function classify(text){
+
+  let i = text.length - 1;
+
+  while(i >= 0 && /\s/.test(text[i])) i--;
+
+  if(i < 0) return "normal";
+
+  if(text[i] === "?") return "question";
+  if(text[i] === "!") return "affirmation";
+
+  return "normal";
+}
+
+
+/*
+ * NÃO modifica o texto.
+ *
+ * O slice() devolve exatamente o trecho original.
+ */
+function buildParagraphs(text){
+
+  const paragraphs = [];
+
+  let start = 0;
+  let words = 0;
+
+  const minWords =
+    Math.max(1,Number($("minWords").value)||4);
+
+  for(let i=0;i<text.length;i++){
+
+    if(
+      i === 0 ||
+      /\s/.test(text[i-1])
+    ){
+      if(!/\s/.test(text[i])) words++;
+    }
+
+    if(!sentenceEnd(text[i])) continue;
+
+    if(words < minWords) continue;
+
+    const end = i + 1;
+    const original = text.slice(start,end);
+
+    paragraphs.push({
+      text:original,
+      type:classify(original)
+    });
+
+    start = end;
+    words = 0;
+  }
+
+  if(start < text.length){
+
+    paragraphs.push({
+      text:text.slice(start),
+      type:classify(text.slice(start))
+    });
+
+  }
+
+  if(!paragraphs.length && text.length){
+
+    paragraphs.push({
+      text,
+      type:classify(text)
+    });
+
+  }
+
+  return paragraphs;
+}
+
+
+/* =========================================================
+   TÍTULOS
+   ========================================================= */
+
+function titleFrom(text,maxWords){
+
+  const words = text.match(/\S+/g) || [];
+
+  if(!words.length) return "Capítulo";
+
+  const first =
+    words.slice(0,3).join(" ");
+
+  const last =
+    words.slice(-2).reverse().join(" ");
+
+  let result = first;
+
+  if(words.length > 3){
+    result += " — " + last;
+  }
+
+  return result
+    .split(/\s+/)
+    .slice(0,maxWords)
+    .join(" ");
+}
+
+
+/* =========================================================
+   TEMPLATE
+   ========================================================= */
+
+function templateConfig(){
+
+  if(currentTemplate === "document"){
+
+    return {
+      chapterEvery:6,
+      subtitleEvery:3,
+      chapterWords:2
+    };
+  }
+
+
+  if(currentTemplate === "tts"){
+
+    return {
+      chapterEvery:12,
+      subtitleEvery:6,
+      chapterWords:2
+    };
+  }
+
+
+  return {
+    chapterEvery:
+      Math.max(3,Number($("chapterEvery").value)||9),
+
+    subtitleEvery:
+      Math.max(2,Number($("subEvery").value)||3),
+
+    chapterWords:2
+  };
+}
+
+
+/* =========================================================
+   MARKDOWN
+   ========================================================= */
+
+function buildMarkdown(paragraphs){
+
+  const cfg = templateConfig();
+
+  const lines = [];
+
+  paragraphs.forEach((item,index)=>{
+
+    const n = index + 1;
+
+    if(
+      n === 1 ||
+      (n > 1 && (n-1) % cfg.chapterEvery === 0)
+    ){
+
+      lines.push(
+        "# " + titleFrom(item.text,cfg.chapterWords)
+      );
+
+      lines.push("");
+    }
+
+    else if(
+      n > 1 &&
+      (n-1) % cfg.subtitleEvery === 0
+    ){
+
+      lines.push(
+        "## " + titleFrom(item.text,8)
+      );
+
+      lines.push("");
+    }
+
+
+    if(item.type === "question"){
+
+      lines.push(
+        "> [QUESTION] " + item.text
+      );
+
+    }
+
+    else if(item.type === "affirmation"){
+
+      lines.push(
+        "> [AFFIRMATION] " + item.text
+      );
+
+    }
+
+    else{
+
+      lines.push(item.text);
+    }
+
+    lines.push("");
+  });
+
+  return lines.join("\n").trim() + "\n";
+}
+
+
+/* =========================================================
+   TXT FORMATADO
+   ========================================================= */
+
+function buildTxt(paragraphs){
+
+  const cfg = templateConfig();
+
+  const lines = [];
+
+  paragraphs.forEach((item,index)=>{
+
+    const n = index + 1;
+
+    if(
+      n === 1 ||
+      (n > 1 && (n-1) % cfg.chapterEvery === 0)
+    ){
+
+      lines.push(
+        titleFrom(item.text,cfg.chapterWords)
+      );
+
+      lines.push("");
+    }
+
+    else if(
+      n > 1 &&
+      (n-1) % cfg.subtitleEvery === 0
+    ){
+
+      lines.push(
+        titleFrom(item.text,8)
+      );
+
+      lines.push("");
+    }
+
+
+    if(item.type === "question"){
+
+      lines.push("[QUESTION]");
+      lines.push(item.text);
+
+    }
+
+    else if(item.type === "affirmation"){
+
+      lines.push("[AFFIRMATION]");
+      lines.push(item.text);
+
+    }
+
+    else{
+
+      lines.push(item.text);
+    }
+
+    lines.push("");
+  });
+
+  return lines.join("\n").trim() + "\n";
+}
+
+
+/* =========================================================
+   RENDER
+   ========================================================= */
+
+function format(){
+
+  const text = input.value;
+
+  preview.innerHTML = "";
+
+  if(!text.length){
+
+    lastDocument = null;
+
+    status.textContent =
+      "Nenhum texto processado.";
+
+    return;
+  }
+
+
+  const paragraphs =
+    buildParagraphs(text);
+
+  const cfg =
+    templateConfig();
+
+
+  let page =
+    document.createElement("article");
+
+  page.className = "page";
+
+  preview.append(page);
+
+
+  paragraphs.forEach((item,index)=>{
+
+    const n = index + 1;
+
+
+    if(
+      n === 1 ||
+      (n > 1 && (n-1) % cfg.chapterEvery === 0)
+    ){
+
+      const chapter =
+        document.createElement("h1");
+
+      chapter.className = "chapter";
+
+      chapter.textContent =
+        titleFrom(item.text,cfg.chapterWords);
+
+      page.append(chapter);
+    }
+
+
+    else if(
+      n > 1 &&
+      (n-1) % cfg.subtitleEvery === 0
+    ){
+
+      const subtitle =
+        document.createElement("h2");
+
+      subtitle.className = "subtitle";
+
+      subtitle.textContent =
+        titleFrom(item.text,8);
+
+      page.append(subtitle);
+    }
+
+
+    if(
+      item.type === "question" ||
+      item.type === "affirmation"
+    ){
+
+      const callout =
+        document.createElement("div");
+
+      callout.className = "callout";
+
+
+      const label =
+        document.createElement("span");
+
+      label.className = "callout-label";
+
+      label.textContent =
+        item.type === "question"
+        ? "°"
+        : "•";
+
+
+      const p =
+        document.createElement("p");
+
+      p.className = "para";
+
+      p.textContent = item.text;
+
+      callout.append(label,p);
+
+      page.append(callout);
+
+    }
+
+    else{
+
+      const p =
+        document.createElement("p");
+
+      p.className = "para";
+
+      p.textContent = item.text;
+
+      page.append(p);
+    }
+
+
+    /*
+     * O browser decide a altura real.
+     *
+     * Nunca cortamos um parágrafo no meio.
+     */
+    if(
+      page.scrollHeight > page.clientHeight &&
+      index < paragraphs.length - 1
+    ){
+
+      page =
+        document.createElement("article");
+
+      page.className = "page";
+
+      preview.append(page);
+    }
+
+  });
+
+
+  [...preview.querySelectorAll(".page")]
+    .forEach((p,i)=>{
+
+      const number =
+        document.createElement("div");
+
+      number.className = "page-number";
+
+      number.textContent =
+        String(i+1);
+
+      p.append(number);
+    });
+
+
+  lastDocument = {
+    paragraphs,
+    markdown:buildMarkdown(paragraphs),
+    txt:buildTxt(paragraphs)
+  };
+
+
+  status.textContent =
+    `${paragraphs.length} parágrafos · ` +
+    `${preview.querySelectorAll(".page").length} páginas · ` +
+    `template: ${currentTemplate}`;
+}
+
+
+/* =========================================================
+   TEMPLATES
+   ========================================================= */
+
+document
+.querySelectorAll("[data-template]")
+.forEach(button => {
+
+  button.onclick = () => {
+
+    document
+    .querySelectorAll("[data-template]")
+    .forEach(b =>
+      b.classList.remove("active")
+    );
+
+    button.classList.add("active");
+
+    currentTemplate =
+      button.dataset.template;
+
+    format();
+  };
+
+});
+
+
+/* =========================================================
+   IMPORTAR
+   ========================================================= */
+
+$("file").onchange = async event => {
+
+  const file =
+    event.target.files[0];
+
+  if(!file) return;
+
+  input.value =
+    await file.text();
+
+  format();
+};
+
+
+/* =========================================================
+   PASTE
+   ========================================================= */
+
+$("paste").onclick = async () => {
+
+  try{
+
+    input.value =
+      await navigator.clipboard.readText();
+
+    format();
+
+  }catch{
+
+    alert(
+      "Clipboard bloqueado pelo navegador. " +
+      "Use Colar diretamente no campo."
+    );
+
+  }
+};
+
+
+/* =========================================================
+   DOWNLOAD ORIGINAL
+   ========================================================= */
+
+$("downloadOriginal").onclick = () => {
+
+  const blob =
+    new Blob(
+      [input.value],
+      {type:"text/plain;charset=utf-8"}
+    );
+
+  save(blob,"texto-original.txt");
+};
+
+
+/* =========================================================
+   COPIAR RESULTADO
+   ========================================================= */
+
+$("copyResult").onclick = async () => {
+
+  if(!lastDocument) format();
+
+  if(!lastDocument) return;
+
+  try{
+
+    await navigator.clipboard.writeText(
+      lastDocument.markdown
+    );
+
+    status.textContent =
+      "Resultado Markdown copiado.";
+
+  }catch{
+
+    const area =
+      document.createElement("textarea");
+
+    area.value =
+      lastDocument.markdown;
+
+    document.body.append(area);
+
+    area.select();
+
+    document.execCommand("copy");
+
+    area.remove();
+
+    status.textContent =
+      "Resultado copiado.";
+
+  }
+};
+
+
+/* =========================================================
+   DOWNLOAD MARKDOWN
+   ========================================================= */
+
+$("downloadMd").onclick = () => {
+
+  if(!lastDocument) format();
+
+  if(!lastDocument) return;
+
+  const blob =
+    new Blob(
+      [lastDocument.markdown],
+      {type:"text/markdown;charset=utf-8"}
+    );
+
+  save(
+    blob,
+    `texto-${currentTemplate}.md`
+  );
+};
+
+
+/* =========================================================
+   DOWNLOAD TXT FORMATADO
+   ========================================================= */
+
+$("downloadTxt").onclick = () => {
+
+  if(!lastDocument) format();
+
+  if(!lastDocument) return;
+
+  const blob =
+    new Blob(
+      [lastDocument.txt],
+      {type:"text/plain;charset=utf-8"}
+    );
+
+  save(
+    blob,
+    `texto-${currentTemplate}.txt`
+  );
+};
+
+
+function save(blob,name){
+
+  const url =
+    URL.createObjectURL(blob);
+
+  const a =
+    document.createElement("a");
+
+  a.href = url;
+  a.download = name;
+
+  document.body.append(a);
+
+  a.click();
+
+  a.remove();
+
+  setTimeout(
+    () => URL.revokeObjectURL(url),
+    1000
+  );
+}
+
+
+/* =========================================================
+   A4
+   ========================================================= */
+
+$("print").onclick = () => {
+
+  format();
+
+  setTimeout(
+    () => window.print(),
+    100
+  );
+};
+
+
+/* =========================================================
+   FORMATAR
+   ========================================================= */
+
+$("format").onclick = format;
+
+input.addEventListener(
+  "input",
+  format
+);
+
+
+/* =========================================================
+   TEMA
+   ========================================================= */
+
+const savedTheme =
+  localStorage.getItem(
+    "ready_formatter_theme"
+  );
+
+if(savedTheme === "dark"){
+
+  document.documentElement
+    .dataset.theme = "dark";
+
+  $("theme").checked = true;
+}
+
+
+$("theme").onchange = e => {
+
+  const dark =
+    e.target.checked;
+
+  document.documentElement
+    .dataset.theme =
+      dark ? "dark" : "light";
+
+  localStorage.setItem(
+    "ready_formatter_theme",
+    dark ? "dark" : "light"
+  );
+};
+
+
+/* inicial */
+format();
+
+})();
+</script>
+
+</body>
+</html>
