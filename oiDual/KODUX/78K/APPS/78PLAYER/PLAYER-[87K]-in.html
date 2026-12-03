@@ -116,7 +116,8 @@
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 90px; margin-left: auto; margin-right: auto;
     }
   </style>
-<style>:root { --z-base: 0; --z-content: 100; --z-widget: 500; --z-overlay: 1000; --z-system: 5000; }</style><style data-k-id="SI_0">
+<style>:root { --z-base: 0; --z-content: 100; --z-widget: 500; --z-overlay: 1000; --z-system: 5000; }</style>
+<style data-k-id="SI_0">
     @import url("https://kodux78k.github.io/oiDual--Y-/M0D/LV/css/main.css");
     @import url("https://www.infodose.com.br/css/a€ArX.css");
     @import url("https://kodux78k.github.io/oiDual--Y-/M0D/78F/css/main.css");
@@ -132,10 +133,12 @@
     @import url("https://kodux78k.github.io/oiDual--Y-/css/kxt-solar.css");
     @import url("https://kodux78k.github.io/oiDual--Y-/css/kob-glass-0.css");
     @import url("https://www.infodose.com.br/css/ParTKlz.css");
-  </style><style data-k-id="SI_1">
+  </style>
+  <style data-k-id="SI_1">
     /* Ajustes de scroll do HUB */
     body, .view { overflow-y: auto; height: 100%; width:100%; padding:0 1px 39px; margin-bottom: 100px; }
-  </style><style data-k-id="SI_2">
+  </style>
+  <style data-k-id="SI_2">
     .orb-devtools {
       display: flex;
       height: 100%;
@@ -539,7 +542,9 @@
   </style>
 
 
-  </head><body><div id="bodyPlayer" data-mode="player">
+  </head>
+  <body>
+    <div id="bodyPlayer" data-mode="player">
     <div class="bg-overlay"></div>
     <div id="yt-container" class="off-screen"></div>
     <div id="sc-container" class="off-screen"></div>
@@ -737,8 +742,10 @@
   </div>
 
   <!-- SEUS SCRIPTS (mantidos exatamente como estavam) -->
-  <script> 
-
+<script>
+// =========================================================================
+// BANCO DE DADOS KODUX (mesmo código anterior)
+// =========================================================================
 const DB_NAME = "di_kodux-ss-db-v3";
 
 function uid(prefix = "trk") {
@@ -748,8 +755,6 @@ function uid(prefix = "trk") {
 function normalizeUrl(rawUrl = "") {
   let url = String(rawUrl || "").trim();
   if (!url) return "";
-
-  // SoundCloud
   if (url.includes("soundcloud.com") || url.includes("on.soundcloud.com")) {
     try {
       const u = new URL(url);
@@ -759,19 +764,12 @@ function normalizeUrl(rawUrl = "") {
       url = url.replace("://m.soundcloud.com", "://soundcloud.com");
     }
   }
-
-  // YouTube
-  if (
-    url.includes("youtube.com") ||
-    url.includes("youtu.be") ||
-    url.includes("youtube-nocookie.com")
-  ) {
+  if (url.includes("youtube.com") || url.includes("youtu.be") || url.includes("youtube-nocookie.com")) {
     try {
       const u = new URL(url);
       if (u.hostname.startsWith("m."))    u.hostname = "youtube.com";
       if (u.hostname.startsWith("music.")) u.hostname = "youtube.com";
       if (u.hostname.endsWith("youtube-nocookie.com")) u.hostname = "youtube.com";
-
       let id = null;
       if (u.hostname.includes("youtu.be"))           id = u.pathname.replace("/", "").trim();
       else if (u.pathname.startsWith("/watch"))       id = u.searchParams.get("v");
@@ -785,7 +783,6 @@ function normalizeUrl(rawUrl = "") {
         .replace("://youtube-nocookie.com", "://youtube.com");
     }
   }
-
   return url;
 }
 
@@ -829,13 +826,11 @@ function createDefaultDB(arquetypes, preloaded) {
   const ALL_ID = "all";
   const FAVORITES_ID = "favorites";
   const INFODOSE_ID = "infodose";
-
   const systemPlaylists = [
     { id: ALL_ID,       name: "Todas",     system: true, trackIds: [] },
     { id: FAVORITES_ID, name: "Favoritos", system: true, trackIds: [] },
     { id: INFODOSE_ID,  name: "Infodose",  system: true, trackIds: [] }
   ];
-
   const cadialPlaylists = (arquetypes || []).map(arq => ({
     id:       `cadial-${arq.id}`,
     name:     `${arq.nome} · ${arq.regra}`,
@@ -849,7 +844,6 @@ function createDefaultDB(arquetypes, preloaded) {
       frase:    arq.frase
     }
   }));
-
   return {
     version:         3,
     library:         (preloaded || []).map(normalizeTrack),
@@ -859,9 +853,75 @@ function createDefaultDB(arquetypes, preloaded) {
 }
 
 function saveDB(db) {
-  try { localStorage.setItem(DB_NAME, JSON.stringify(db)); } 
+  try {
+    const lean = { ...db, library: db.library.map(t => {
+      if (!t.blob) return t;
+      const { blob, ...rest } = t;
+      return rest;
+    })};
+    localStorage.setItem(DB_NAME, JSON.stringify(lean));
+  }
   catch (e) { console.error("Erro ao salvar DB:", e); }
 }
+
+const KoduxAudioIDB = (() => {
+  const DB_ID = "di_kodux_audio_idb";
+  const STORE = "blobs";
+  let dbPromise = null;
+
+  function open() {
+    if (!('indexedDB' in window)) return Promise.reject(new Error('IndexedDB indisponível'));
+    if (dbPromise) return dbPromise;
+    dbPromise = new Promise((resolve, reject) => {
+      const req = indexedDB.open(DB_ID, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE);
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    return dbPromise;
+  }
+
+  async function put(id, blob) {
+    try {
+      const db = await open();
+      return await new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE, "readwrite");
+        tx.objectStore(STORE).put(blob, id);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => reject(tx.error);
+      });
+    } catch (e) { console.warn("KoduxAudioIDB.put falhou:", e); return false; }
+  }
+
+  async function get(id) {
+    try {
+      const db = await open();
+      return await new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE, "readonly");
+        const req = tx.objectStore(STORE).get(id);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => reject(req.error);
+      });
+    } catch (e) { console.warn("KoduxAudioIDB.get falhou:", e); return null; }
+  }
+
+  async function remove(id) {
+    try {
+      const db = await open();
+      return await new Promise((resolve) => {
+        const tx = db.transaction(STORE, "readwrite");
+        tx.objectStore(STORE).delete(id);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+      });
+    } catch (e) { return false; }
+  }
+
+  return { put, get, remove };
+})();
 
 function loadDB() {
   try {
@@ -880,7 +940,6 @@ function ensureSystemPlaylists(db, arquetypes) {
   if (!hasAll) db.playlists.unshift({ id: ALL_ID, name: "Todas", system: true, trackIds: [] });
   if (!hasFav) db.playlists.splice(1, 0, { id: FAVORITES_ID, name: "Favoritos", system: true, trackIds: [] });
   if (!hasInfo) db.playlists.splice(2, 0, { id: INFODOSE_ID, name: "Infodose", system: true, trackIds: [] });
-
   (arquetypes || []).forEach(arq => {
     const pid = `cadial-${arq.id}`;
     if (!db.playlists.some(p => p.id === pid)) {
@@ -893,7 +952,6 @@ function ensureSystemPlaylists(db, arquetypes) {
       });
     }
   });
-
   db.playlists = db.playlists.filter((p, i, arr) => arr.findIndex(x => x.id === p.id) === i);
   if (!db.activePlaylistId || !db.playlists.some(p => p.id === db.activePlaylistId)) {
     db.activePlaylistId = ALL_ID;
@@ -904,7 +962,6 @@ function ensureSystemPlaylists(db, arquetypes) {
 function initDB(arquetypes, preloaded) {
   const rawV3 = localStorage.getItem(DB_NAME);
   let db;
-
   if (rawV3) {
     try {
       db = JSON.parse(rawV3);
@@ -914,15 +971,12 @@ function initDB(arquetypes, preloaded) {
         trackIds: Array.isArray(p.trackIds) ? p.trackIds.slice() : []
       }));
       db = ensureSystemPlaylists(db, arquetypes);
-
-      // Sincroniza forçadamente o preLoaded atualizado para não ficar preso em cache antigo
       const libraryUrls = new Set(db.library.map(t => normalizeUrl(t.url)));
       (preloaded || []).forEach(pTrack => {
         const normTrack = normalizeTrack(pTrack);
         if (!libraryUrls.has(normTrack.url)) {
           db.library.push(normTrack);
         } else {
-          // Atualiza dados caso o nome/artista tenham mudado no arquivo preLoaded.js
           const existing = db.library.find(t => normalizeUrl(t.url) === normTrack.url);
           if (existing) {
             existing.name = normTrack.name;
@@ -939,7 +993,6 @@ function initDB(arquetypes, preloaded) {
     db = createDefaultDB(arquetypes, preloaded);
     db = ensureSystemPlaylists(db, arquetypes);
   }
-
   saveDB(db);
   return db;
 }
@@ -958,13 +1011,21 @@ window.KOBLLUX_DB = {
   normalizeUrl: normalizeUrl,
   extractYouTubeId: extractYouTubeId,
   extractYouTubePlaylistId: extractYouTubePlaylistId,
-  uid: uid
+  uid: uid,
+  audioIDB: KoduxAudioIDB,
+  hydrateLocalBlobs: async function(db) {
+    const locals = db.library.filter(t => t.type === "local" && !t.blob);
+    await Promise.all(locals.map(async (t) => {
+      const blob = await KoduxAudioIDB.get(t.id);
+      if (blob) t.blob = blob;
+    }));
+    return db;
+  }
 };
 
-//====================================================
-// https://www.infodose.com.br/NL/NL--MAIN/player/js/preLoaded.js
-//====================================================
-
+// =========================================================================
+// PRELOADED E ARQUÉTIPOS
+// =========================================================================
 const CADIAL_ARQUETIPOS = [
   { id: "atlas",   opcode: "0x00", nome: "Atlas",   regra: "BOOT",     rung: 1,  hz: 432, essencia: "Planejador — ordem, estrutura, mapa cósmico",    frase: "Eu organizo o fluxo com sabedoria cósmica."        },
   { id: "nova",    opcode: "0x02", nome: "Nova",    regra: "SEED",     rung: 2,  hz: 528, essencia: "Inspira — semente, sopro inicial",                frase: "Inspiração viva brota do silêncio eterno."         },
@@ -981,7 +1042,6 @@ const CADIAL_ARQUETIPOS = [
 ];
 
 const PRELOADED = [
-  // YouTube
   { type: "youtube", id: "Bt_rLbMjJDk", url: "https://youtu.be/Bt_rLbMjJDk", name: "Trilhas Potencializadoras dos Aromas", artist: "Infodose", cover: "https://img.youtube.com/vi/Bt_rLbMjJDk/hqdefault.jpg" },
   { type: "youtube", id: "_0wVkryxanE", url: "https://youtu.be/_0wVkryxanE", name: "Desperte a magia dos 12 Arquétipos", artist: "Infodose", cover: "https://img.youtube.com/vi/_0wVkryxanE/hqdefault.jpg" },
   { type: "youtube", id: "Id2NI9tv1r4", url: "https://youtu.be/Id2NI9tv1r4", name: "Infodose • Pra quem merece saber", artist: "Infodose", cover: "https://img.youtube.com/vi/Id2NI9tv1r4/hqdefault.jpg" },
@@ -996,103 +1056,35 @@ const PRELOADED = [
   { type: "youtube", id: "hfQ1L6fCfAo", url: "https://youtu.be/hfQ1L6fCfAo", name: "A Deriva no Espaço da Mente", artist: "Infodose", cover: "https://img.youtube.com/vi/hfQ1L6fCfAo/hqdefault.jpg" },
   { type: "youtube", id: "DTDfkHwuMic", url: "https://youtu.be/DTDfkHwuMic", name: "Navegando no Universo", artist: "Infodose", cover: "https://img.youtube.com/vi/DTDfkHwuMic/hqdefault.jpg" },
   { type: "youtube", id: "OVfqxW_Xlhw", url: "https://youtu.be/OVfqxW_Xlhw", name: "Sinfonia Criativa", artist: "Infodose", cover: "https://img.youtube.com/vi/OVfqxW_Xlhw/hqdefault.jpg" },
-  // Playlist
   { type: "youtube_playlist", playlistId: "PL_XiIUPFx4DSKFuJZZiKCxVUy20PtDdaB", url: "https://youtube.com/playlist?list=PL_XiIUPFx4DSKFuJZZiKCxVUy20PtDdaB", name: "Playlist • Se chegou até você", artist: "Infodose", cover: "https://img.youtube.com/vi/Bt_rLbMjJDk/hqdefault.jpg" },
-  // SoundCloud
   { type: "soundcloud", url: "https://on.soundcloud.com/ZaS4eux4tmpD0jSnyp", name: "SoundCloud única", artist: "Infodose", cover: "https://i1.sndcdn.com/artworks-default-t500x500.jpg" },
-   
-{
-  type: "soundcloud",
-  url: "https://soundcloud.com/oi-dual-x-info-dose/a?in=oi-dual-x-info-dose%2Fsets%2Fmapeamento-das-trilhas-pulso",
-  name: "[0×01] Trilhas da Magia e Prosperidade",
-  artist: "Infodose",
-  cover: "https://i1.sndcdn.com/artworks-default-t500x500.jpg"
-},
-{
-  type: "soundcloud",
-  url: "https://soundcloud.com/oi-dual-x-info-dose/b?in=oi-dual-x-info-dose%2Fsets%2Fmapeamento-das-trilhas-pulso",
-  name: "[0×02] Trilhas do Cuidador",
-  artist: "Infodose",
-  cover: "https://i1.sndcdn.com/artworks-default-t500x500.jpg"
-},
-{
-  type: "soundcloud",
-  url: "https://soundcloud.com/oi-dual-x-info-dose/c?in=oi-dual-x-info-dose%2Fsets%2Fmapeamento-das-trilhas-pulso",
-  name: "[0×03] Trilhas Aroma das Raízes",
-  artist: "Infodose",
-  cover: "https://i1.sndcdn.com/artworks-default-t500x500.jpg"
-},
-{
-  type: "soundcloud",
-  url: "https://soundcloud.com/oi-dual-x-info-dose/d?in=oi-dual-x-info-dose%2Fsets%2Fmapeamento-das-trilhas-pulso",
-  name: "[0×04] Trilhas Aroma da Mente",
-  artist: "Infodose",
-  cover: "https://i1.sndcdn.com/artworks-default-t500x500.jpg"
-},
-{
-  type: "soundcloud",
-  url: "https://soundcloud.com/oi-dual-x-info-dose/e?in=oi-dual-x-info-dose%2Fsets%2Fmapeamento-das-trilhas-pulso",
-  name: "[0×05] Lofi Set • Aroma do Desejo",
-  artist: "Infodose",
-  cover: "https://i1.sndcdn.com/artworks-default-t500x500.jpg"
-},
-{
-  type: "soundcloud",
-  url: "https://soundcloud.com/oi-dual-x-info-dose/f?in=oi-dual-x-info-dose%2Fsets%2Fmapeamento-das-trilhas-pulso",
-  name: "[0×06] Trilhas Aroma do Novo",
-  artist: "Infodose",
-  cover: "https://i1.sndcdn.com/artworks-default-t500x500.jpg"
-},
-{
-  type: "soundcloud",
-  url: "https://soundcloud.com/oi-dual-x-info-dose/g?in=oi-dual-x-info-dose%2Fsets%2Fmapeamento-das-trilhas-pulso",
-  name: "[0×07] Trilhas Aroma da Paz",
-  artist: "Infodose",
-  cover: "https://i1.sndcdn.com/artworks-default-t500x500.jpg"
-},
-{
-  type: "soundcloud",
-  url: "https://soundcloud.com/oi-dual-x-info-dose/_0x01h_-78k-ativador-guiado-396hz-vox",
-  name: "[0×01h] 78K Ativador Guiado 396Hz Vox",
-  artist: "Infodose",
-  cover: "https://i1.sndcdn.com/artworks-default-t500x500.jpg"
-},
-{
-  type: "soundcloud",
-  url: "https://soundcloud.com/oi-dual-x-info-dose/_0x01_-kdx-78-dm-subir-a-serra",
-  name: "[0×01] KDX 78 DM • Subir a Serra",
-  artist: "Infodose",
-  cover: "https://i1.sndcdn.com/artworks-default-t500x500.jpg"
-},
-{
-  type: "soundcloud",
-  url: "https://soundcloud.com/oi-dual-x-info-dose/0x08-trilhas-set-governante",
-  name: "[0×08] Trilhas • Set Governante",
-  artist: "Infodose",
-  cover: "https://i1.sndcdn.com/artworks-default-t500x500.jpg"
-},
-
-]
+  { type: "soundcloud", url: "https://soundcloud.com/oi-dual-x-info-dose/a?in=oi-dual-x-info-dose%2Fsets%2Fmapeamento-das-trilhas-pulso", name: "[0×01] Trilhas da Magia e Prosperidade", artist: "Infodose", cover: "https://i1.sndcdn.com/artworks-default-t500x500.jpg" },
+  { type: "soundcloud", url: "https://soundcloud.com/oi-dual-x-info-dose/b?in=oi-dual-x-info-dose%2Fsets%2Fmapeamento-das-trilhas-pulso", name: "[0×02] Trilhas do Cuidador", artist: "Infodose", cover: "https://i1.sndcdn.com/artworks-default-t500x500.jpg" },
+  { type: "soundcloud", url: "https://soundcloud.com/oi-dual-x-info-dose/c?in=oi-dual-x-info-dose%2Fsets%2Fmapeamento-das-trilhas-pulso", name: "[0×03] Trilhas Aroma das Raízes", artist: "Infodose", cover: "https://i1.sndcdn.com/artworks-default-t500x500.jpg" },
+  { type: "soundcloud", url: "https://soundcloud.com/oi-dual-x-info-dose/d?in=oi-dual-x-info-dose%2Fsets%2Fmapeamento-das-trilhas-pulso", name: "[0×04] Trilhas Aroma da Mente", artist: "Infodose", cover: "https://i1.sndcdn.com/artworks-default-t500x500.jpg" },
+  { type: "soundcloud", url: "https://soundcloud.com/oi-dual-x-info-dose/e?in=oi-dual-x-info-dose%2Fsets%2Fmapeamento-das-trilhas-pulso", name: "[0×05] Lofi Set • Aroma do Desejo", artist: "Infodose", cover: "https://i1.sndcdn.com/artworks-default-t500x500.jpg" },
+  { type: "soundcloud", url: "https://soundcloud.com/oi-dual-x-info-dose/f?in=oi-dual-x-info-dose%2Fsets%2Fmapeamento-das-trilhas-pulso", name: "[0×06] Trilhas Aroma do Novo", artist: "Infodose", cover: "https://i1.sndcdn.com/artworks-default-t500x500.jpg" },
+  { type: "soundcloud", url: "https://soundcloud.com/oi-dual-x-info-dose/g?in=oi-dual-x-info-dose%2Fsets%2Fmapeamento-das-trilhas-pulso", name: "[0×07] Trilhas Aroma da Paz", artist: "Infodose", cover: "https://i1.sndcdn.com/artworks-default-t500x500.jpg" },
+  { type: "soundcloud", url: "https://soundcloud.com/oi-dual-x-info-dose/_0x01h_-78k-ativador-guiado-396hz-vox", name: "[0×01h] 78K Ativador Guiado 396Hz Vox", artist: "Infodose", cover: "https://i1.sndcdn.com/artworks-default-t500x500.jpg" },
+  { type: "soundcloud", url: "https://soundcloud.com/oi-dual-x-info-dose/_0x01_-kdx-78-dm-subir-a-serra", name: "[0×01] KDX 78 DM • Subir a Serra", artist: "Infodose", cover: "https://i1.sndcdn.com/artworks-default-t500x500.jpg" },
+  { type: "soundcloud", url: "https://soundcloud.com/oi-dual-x-info-dose/0x08-trilhas-set-governante", name: "[0×08] Trilhas • Set Governante", artist: "Infodose", cover: "https://i1.sndcdn.com/artworks-default-t500x500.jpg" },
+];
 
 window.KOBLLUX_ARCHETYPES = {
   CADIAL_ARQUETIPOS,
   PRELOADED
 };
 
-
-//====================================================
-// https://www.infodose.com.br/NL/NL--MAIN/player/js/player-0.js
-//====================================================
-
+// =========================================================================
+// PLAYER + VISUALIZER (usando global-player)
+// =========================================================================
 (function(global) {
   "use strict";
 
-  // Dependências (definidas globalmente)
   const ARCHETYPES = global.KOBLLUX_ARCHETYPES?.CADIAL_ARQUETIPOS || [];
   const PRELOADED = global.KOBLLUX_ARCHETYPES?.PRELOADED || [];
   const DB = global.KOBLLUX_DB;
 
-  // IDs do sistema
   const ALL_ID       = "all";
   const FAVORITES_ID = "favorites";
   const INFODOSE_ID  = "infodose";
@@ -1111,13 +1103,12 @@ window.KOBLLUX_ARCHETYPES = {
     widgetState: "ball",
     isDragging: false,
     currentX: window.innerWidth - 60,
-    currentY: window.innerHeight - 150
+    currentY: window.innerHeight - 150,
+    sentToGlobal: false   // indica se a faixa atual já foi enviada ao visualizador
   };
 
-  // DOM refs
   let dom = {};
 
-  // ── UTILITÁRIO PARA GERAR SVG INLINE ────────────────────────────
   function createIconHTML(iconName, extraClasses = '') {
     return `<svg class="kx-icon ${extraClasses}" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" width="1em" height="1em"><use href="#kx-${iconName}"/></svg>`;
   }
@@ -1150,60 +1141,29 @@ window.KOBLLUX_ARCHETYPES = {
     dom.prevPlayIcon = document.getElementById("prev-play-icon");
     dom.footPlayIcon = document.getElementById("foot-play-icon");
     dom.mainPlayIcon = document.getElementById("main-play-icon");
+    dom.localAudioInput = document.getElementById("local-audio-input");
+    dom.globalPlayer = document.getElementById("global-player");
+    dom.playerFrame = document.getElementById("player-frame-wrap");
+    dom.gpTitle = document.getElementById("gp-title");
   }
 
-  // ── UTILITÁRIOS ────────────────────────────────────────────────────
-  function uid(prefix = "trk") {
-    return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
-  }
+  function getPlaylistById(id) { return state.db.playlists.find(p => p.id === id) || null; }
+  function getActivePlaylist() { return getPlaylistById(state.db.activePlaylistId) || getPlaylistById(ALL_ID); }
+  function getTrackById(id) { return state.db.library.find(t => t.id === id) || null; }
 
-  function normalizeUrl(rawUrl) {
-    return DB.normalizeUrl ? DB.normalizeUrl(rawUrl) : rawUrl;
-  }
-
-  function extractYouTubeId(rawUrl) {
-    return DB.extractYouTubeId ? DB.extractYouTubeId(rawUrl) : null;
-  }
-
-  function extractYouTubePlaylistId(rawUrl) {
-    return DB.extractYouTubePlaylistId ? DB.extractYouTubePlaylistId(rawUrl) : null;
-  }
-
-  function normalizeTrack(track) {
-    return DB.normalizeTrack ? DB.normalizeTrack(track) : track;
-  }
-
-  // ── DB WRAPPER ─────────────────────────────────────────────────────
-  function getPlaylistById(id) {
-    return state.db.playlists.find(p => p.id === id) || null;
-  }
-  function getActivePlaylist() {
-    return getPlaylistById(state.db.activePlaylistId) || getPlaylistById(ALL_ID);
-  }
-  function getTrackById(id) {
-    return state.db.library.find(t => t.id === id) || null;
-  }
   function getVisibleTracks() {
     const active = getActivePlaylist();
-
-    // Se o usuário escolheu uma playlist específica na gaveta (Favoritos, cadial-x, custom),
-    // ela manda — a categoria mestre não se aplica aqui.
     if (active && active.id !== ALL_ID) {
       if (active.id === FAVORITES_ID) return state.db.library.filter(t => t.favorite);
       if (active.id === INFODOSE_ID)  return getInfodoseTracks();
       return (active.trackIds || []).map(getTrackById).filter(Boolean);
     }
-
-    // "Todas" selecionada → o filtro mestre (Geral / Infodose / Arquétipos) manda.
     const all = state.db.library.slice();
     if (state.currentCategory === "infodose")   return getInfodoseTracks();
     if (state.currentCategory === "arquetipos") return all.filter(t => !!findArchetypeForTrack(t));
-    // Geral: tudo que não caiu em Infodose nem em Arquétipos, pra não duplicar entre abas.
     return all.filter(t => !findArchetypeForTrack(t) && (t.artist || "").trim().toLowerCase() !== "infodose");
   }
 
-  // Ordem: YouTube primeiro → trilhas "Aroma" → meditações/guiados → resto.
-  // Isso vale só dentro da playlist Infodose (não mexe na ordem de "Todas").
   function getTrackPriority(t) {
     const name = (t.name || "").toLowerCase();
     if (t.type === "youtube" || t.type === "youtube_playlist") return 0;
@@ -1212,8 +1172,6 @@ window.KOBLLUX_ARCHETYPES = {
     return 3;
   }
 
-  // Playlist Infodose é automática: qualquer faixa com artist "Infodose"
-  // (YouTube ou SoundCloud) entra aqui sozinha, sem precisar adicionar manualmente.
   function getInfodoseTracks() {
     return state.db.library
       .map((t, i) => ({ t, i }))
@@ -1225,15 +1183,159 @@ window.KOBLLUX_ARCHETYPES = {
       .map(({ t }) => t);
   }
 
-  // "Tag semântica": se o nome de um arquétipo aparece no autor OU no título da faixa,
-  // ela entra automaticamente na playlist/carrossel daquele arquétipo. Sem curadoria manual.
   function findArchetypeForTrack(t) {
     const haystack = `${t.artist || ""} ${t.name || ""}`.toLowerCase();
     return ARCHETYPES.find(a => a.nome && haystack.includes(a.nome.toLowerCase())) || null;
   }
 
+  // ========== GLOBAL PLAYER (Fusion OS) – sem Lucide ==========
+  const Player = {
+    _type: null,
+    _detect: function(src) {
+      if (!src) return 'none';
+      if (/^https?:\/\//.test(src)) {
+        if (/\.(mp3|ogg|wav|aac|m4a|flac)(\?|$)/i.test(src)) return 'audio';
+        if (/\.(mp4|webm|mov|mkv|avi)(\?|$)/i.test(src)) return 'video';
+        if (/soundcloud\.com|on\.soundcloud\.com/.test(src)) return 'soundcloud';
+        if (/youtube\.com|youtu\.be/.test(src)) {
+          const m = src.match(/(?:v=|youtu\.be\/)([^&?/]+)/);
+          return m ? {type:'yt', id:m[1]} : 'none';
+        }
+        return 'video';
+      }
+      return 'yt';
+    },
 
-  // ── RENDER ───────────────────────────────────────────────────────
+    play: function(src, title) {
+      const gp = dom.globalPlayer;
+      const fw = dom.playerFrame;
+      if (!gp || !fw) return;
+      const type = Player._detect(src);
+      Player._type = type;
+
+      let html = '';
+      let titleDisplay = title || 'Sem título';
+
+      if (type === 'yt' || (type && type.type === 'yt')) {
+        const id = (type.id) ? type.id : src;
+        html = `<iframe width="100%" height="100%"
+          src="https://www.youtube.com/embed/${id}?autoplay=1&modestbranding=1&controls=1&rel=0"
+          frameborder="0" allow="autoplay; encrypted-media"></iframe>`;
+      } else if (type === 'soundcloud') {
+        html = `<iframe width="100%" height="100%"
+          src="https://w.soundcloud.com/player/?url=${encodeURIComponent(src)}&auto_play=true&hide_related=true&show_comments=false&show_user=false&show_reposts=false&visual=true"
+          frameborder="0" allow="autoplay"></iframe>`;
+      } else if (type === 'audio') {
+        html = `<audio src="${src}" autoplay controls style="width:100%;height:100%;background:transparent;"></audio>`;
+      } else if (type === 'video') {
+        html = `<video src="${src}" autoplay controls playsinline style="width:100%;height:100%;object-fit:contain;background:#000;"></video>`;
+      } else {
+        console.warn('Formato não suportado:', src);
+        return;
+      }
+
+      fw.innerHTML = html;
+      if (dom.gpTitle) dom.gpTitle.textContent = titleDisplay;
+      gp.classList.remove('hidden');
+      gp.classList.add('active');
+      gp.classList.remove('minimized');
+    },
+
+    minimize: function() {
+      const gp = dom.globalPlayer;
+      if (!gp) return;
+      gp.classList.toggle('minimized');
+    },
+
+    expand: function() {
+      const gp = dom.globalPlayer;
+      if (!gp) return;
+      gp.classList.toggle('player-fullscreen');
+      const btn = document.getElementById('player-expand-btn');
+      if (btn) {
+        if (gp.classList.contains('player-fullscreen')) {
+          btn.innerHTML = '<span class="gp-icon">−</span>';
+        } else {
+          btn.innerHTML = '<span class="gp-icon">⤢</span>';
+        }
+      }
+    },
+
+    stop: function() {
+      const gp = dom.globalPlayer;
+      if (!gp) return;
+      gp.classList.remove('active');
+      gp.classList.remove('player-fullscreen');
+      gp.classList.add('hidden');
+      if (dom.playerFrame) dom.playerFrame.innerHTML = '';
+      if (dom.gpTitle) dom.gpTitle.textContent = 'Nenhuma faixa';
+      const btn = document.getElementById('player-expand-btn');
+      if (btn) {
+        btn.innerHTML = '<span class="gp-icon">⤢</span>';
+      }
+    }
+  };
+
+  // ========== INDICADOR VISUAL DO BOTÃO VISUALIZADOR ==========
+  function updateVisualizerButton() {
+    const btns = document.querySelectorAll('.visualizer-btn');
+    // Só mostra o indicador se houver uma faixa atual E ela ainda não foi enviada ao global
+    const hasTrack = state.currentTrackId && !state.sentToGlobal;
+    btns.forEach(btn => {
+      btn.classList.toggle('has-track', hasTrack);
+    });
+  }
+
+  // Expor para o escopo global
+  global.Player = Player;
+  global.openVisualizer = function(e) {
+    if (e) e.stopPropagation();
+    const track = state.currentTrackId ? getTrackById(state.currentTrackId) : null;
+    if (!track) {
+      toast('Nenhuma faixa ativa');
+      return;
+    }
+    // Se for local, não temos player visual, mas podemos mostrar a capa?
+    if (track.type === 'local') {
+      toast('Áudio local — sem visualizador');
+      return;
+    }
+    // Usa a URL da faixa
+    let url = track.url;
+    if (track.type === 'youtube' || track.type === 'youtube_playlist') {
+      if (track.type === 'youtube_playlist' && track.playlistId) {
+        url = `https://www.youtube.com/embed?listType=playlist&list=${track.playlistId}&autoplay=1`;
+        Player._type = {type:'yt', id:''};
+        const fw = dom.playerFrame;
+        if (fw) {
+          fw.innerHTML = `<iframe width="100%" height="100%"
+            src="${url}"
+            frameborder="0" allow="autoplay; encrypted-media"></iframe>`;
+          if (dom.gpTitle) dom.gpTitle.textContent = track.name;
+          dom.globalPlayer.classList.remove('hidden');
+          dom.globalPlayer.classList.add('active');
+          dom.globalPlayer.classList.remove('minimized');
+          // Marcar como enviado
+          state.sentToGlobal = true;
+          updateVisualizerButton();
+        }
+        return;
+      }
+      const ytId = extractYouTubeId(url);
+      if (ytId) {
+        Player.play(ytId, track.name);
+        state.sentToGlobal = true;
+        updateVisualizerButton();
+        return;
+      }
+    }
+    // Fallback
+    Player.play(url, track.name);
+    state.sentToGlobal = true;
+    updateVisualizerButton();
+  };
+
+  // ========== PLAYER KODUX (reprodução em segundo plano) ==========
   function syncPreviewAndMain(track) {
     const fills = [
       { title: dom.prevTitle, artist: dom.prevArtist, cover: dom.prevCover },
@@ -1250,17 +1352,18 @@ window.KOBLLUX_ARCHETYPES = {
   function syncIcons() {
     const iconName = state.isPlaying ? 'pause-circle' : 'play-circle';
     const iconSimple = state.isPlaying ? 'pause' : 'play';
-
     [dom.prevPlayIcon, dom.footPlayIcon].forEach(el => {
       if (el) {
         const use = el.querySelector('use');
         if (use) use.setAttribute('href', `#kx-${iconName}`);
       }
     });
-
     if (dom.mainPlayIcon) {
       const use = dom.mainPlayIcon.querySelector('use');
       if (use) use.setAttribute('href', `#kx-${iconSimple}`);
+    }
+    if (dom.widget) {
+      dom.widget.classList.toggle('playing', state.isPlaying);
     }
   }
 
@@ -1329,7 +1432,6 @@ window.KOBLLUX_ARCHETYPES = {
     const active = getActivePlaylist();
     dom.playlistContainer.innerHTML = "";
 
-     // 1. Renderizar Banner Cadial (se existir)
     if (active?.cadial) {
       const banner = document.createElement("div");
       banner.style.cssText = "padding: 16px; border-radius: 16px; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.05); margin-bottom: 12px;";
@@ -1343,14 +1445,11 @@ window.KOBLLUX_ARCHETYPES = {
       dom.playlistContainer.appendChild(banner);
     }
 
-    // 2. Renderizar Estado Vazio (se não houver faixas)
     if (!visible.length) {
       const empty = document.createElement("div");
       empty.style.cssText = "padding: 20px; border-radius: 16px; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.05); text-align: center; margin-top: 10px;";
       empty.innerHTML = `
-        <div style="color: var(--primary, #00d2ff); font-size: 28px; margin-bottom: 8px; display: flex; justify-content: center;">
-          ${createIconHTML('disc')}
-        </div>
+        <div style="color: var(--primary, #00d2ff); font-size: 28px; margin-bottom: 8px; display: flex; justify-content: center;">${createIconHTML('disc')}</div>
         <h4 style="font-size: 14px; font-weight: bold; color: #fff; margin: 0 0 4px 0;">Sem faixas aqui</h4>
         <p style="font-size: 11px; color: var(--muted, #a0a0a0); margin: 0;">Adicione um link, crie uma playlist ou marque favoritos.</p>
       `;
@@ -1358,8 +1457,6 @@ window.KOBLLUX_ARCHETYPES = {
       return;
     }
 
-
-    // 3. Corpo: carrossel agrupado (Geral/Arquétipos com "Todas" ativa) ou lista plana (resto)
     const useCarousel = active.id === ALL_ID && (state.currentCategory === "geral" || state.currentCategory === "arquetipos");
     if (useCarousel) renderGroupedCarousel(visible);
     else renderFlatList(visible);
@@ -1383,18 +1480,9 @@ window.KOBLLUX_ARCHETYPES = {
           <h5 class="text-xs font-bold text-white truncate">${t.name}</h5>
           <p class="text-[10px] text-[var(--muted)] truncate">${t.artist}</p>
         </div>
-        <button class="item-action fav ${favClass}" title="Favoritar"
-          onclick="event.stopPropagation(); toggleFavorite('${t.id}')">
-          ${createIconHTML(favIcon)}
-        </button>
-        <button class="item-action add" title="Adicionar à playlist escolhida"
-          onclick="event.stopPropagation(); quickAddToSelectedPlaylist('${t.id}')">
-          ${createIconHTML('plus')}
-        </button>
-        <button class="item-action" title="Excluir"
-          onclick="event.stopPropagation(); removeTrack('${t.id}')">
-          ${createIconHTML('trash')}
-        </button>
+        <button class="item-action fav ${favClass}" title="Favoritar" onclick="event.stopPropagation(); toggleFavorite('${t.id}')">${createIconHTML(favIcon)}</button>
+        <button class="item-action add" title="Adicionar à playlist escolhida" onclick="event.stopPropagation(); quickAddToSelectedPlaylist('${t.id}')">${createIconHTML('plus')}</button>
+        <button class="item-action" title="Excluir" onclick="event.stopPropagation(); removeTrack('${t.id}')">${createIconHTML('trash')}</button>
         ${activeItem && state.isPlaying ? `<span class="ml-1">${waveformHTML}</span>` : ""}
       `;
       item.onclick = () => loadAndPlayById(t.id);
@@ -1402,11 +1490,8 @@ window.KOBLLUX_ARCHETYPES = {
     });
   }
 
-  // Carrossel: agrupa as faixas por arquétipo (aba Arquétipos) ou por autor (aba Geral)
-  // e renderiza uma "trilha" horizontal por grupo — desliza pro lado, tipo slideshow.
   function renderGroupedCarousel(visible) {
-    const groups = new Map(); // key -> { label, sub, items: [] }
-
+    const groups = new Map();
     visible.forEach(t => {
       let key, label, sub;
       if (state.currentCategory === "arquetipos") {
@@ -1427,15 +1512,12 @@ window.KOBLLUX_ARCHETYPES = {
     groups.forEach(({ label, sub, items }) => {
       const row = document.createElement("div");
       row.className = "carrossel-linha";
-
       const titleEl = document.createElement("div");
       titleEl.className = "carrossel-titulo";
       titleEl.innerHTML = `<span>${label}${sub ? ` — ${sub}` : ""}</span><span class="opacity-60">${items.length}</span>`;
       row.appendChild(titleEl);
-
       const trilho = document.createElement("div");
       trilho.className = "carrossel-trilhos";
-
       items.forEach(t => {
         const isActive = t.id === state.currentTrackId;
         const card = document.createElement("div");
@@ -1448,7 +1530,6 @@ window.KOBLLUX_ARCHETYPES = {
         card.onclick = () => loadAndPlayById(t.id);
         trilho.appendChild(card);
       });
-
       row.appendChild(trilho);
       dom.playlistContainer.appendChild(row);
     });
@@ -1461,9 +1542,9 @@ window.KOBLLUX_ARCHETYPES = {
     const current = state.currentTrackId ? getTrackById(state.currentTrackId) : null;
     syncPreviewAndMain(current);
     syncIcons();
+    updateVisualizerButton();
   }
 
-  // ── WIDGET STATE ─────────────────────────────────────────────────
   function updateWidgetState(newState) {
     if (!dom.widget) return;
     state.widgetState = newState;
@@ -1485,7 +1566,7 @@ window.KOBLLUX_ARCHETYPES = {
       dom.widget.style.transform = "none";
       dom.widget.style.bottom = "auto";
       dom.widget.style.width = "240px";
-      dom.widget.style.height = "78px"; // Ajustado conforme a correção visual 
+      dom.widget.style.height = "78px";
     } else if (newState === "full") {
       dom.widget.style.left = "50%";
       dom.widget.style.top = "50%";
@@ -1507,10 +1588,22 @@ window.KOBLLUX_ARCHETYPES = {
     if (!dom.widget) return;
     const handleEls = [dom.ball, ...document.querySelectorAll(".drag-header")].filter(Boolean);
     let initialX = 0, initialY = 0, dragStartY = 0;
+    let startedFromState = "ball";
 
     const onStart = (e) => {
-      if (state.widgetState === "full" || e.target.closest("button, input, select, textarea")) return;
+      if (e.target.closest("button, input, select, textarea")) return;
+
       state.isDragging = false;
+      startedFromState = state.widgetState;
+
+      const rect = dom.widget.getBoundingClientRect();
+      state.currentX = rect.left;
+      state.currentY = rect.top;
+      dom.widget.style.transform = "none";
+      dom.widget.style.bottom = "auto";
+      dom.widget.style.left = `${state.currentX}px`;
+      dom.widget.style.top = `${state.currentY}px`;
+
       const touch = e.type === "touchstart" ? e.touches[0] : e;
       initialX = touch.clientX - state.currentX;
       initialY = touch.clientY - state.currentY;
@@ -1522,9 +1615,17 @@ window.KOBLLUX_ARCHETYPES = {
       document.addEventListener("touchend", onEnd);
     };
     const onMove = (e) => {
+      const touch = e.type === "touchmove" ? e.touches[0] : e;
+      const movedEnough = Math.abs(touch.clientY - dragStartY) > 6 || Math.abs((touch.clientX - initialX) - state.currentX) > 6;
+      if (!state.isDragging && !movedEnough) return;
       state.isDragging = true;
       e.preventDefault();
-      const touch = e.type === "touchmove" ? e.touches[0] : e;
+
+      if (startedFromState === "full" || startedFromState === "footer") {
+        dom.widget.style.width = "";
+        dom.widget.style.height = "";
+      }
+
       state.currentX = touch.clientX - initialX;
       state.currentY = touch.clientY - initialY;
       dom.widget.style.left = `${state.currentX}px`;
@@ -1536,12 +1637,17 @@ window.KOBLLUX_ARCHETYPES = {
       document.removeEventListener("touchmove", onMove);
       document.removeEventListener("touchend", onEnd);
       dom.widget.style.transition = "";
+
+      if (!state.isDragging) return;
+
       const deltaY = dragStartY - state.currentY;
-      if (deltaY > 50 && state.widgetState === "ball") {
-        updateWidgetState("preview");
-      } else if (state.currentY > window.innerHeight - 120) {
+      const droppedNearBottom = state.currentY > window.innerHeight - 140;
+
+      if (droppedNearBottom) {
         updateWidgetState("footer");
-      } else if (state.isDragging) {
+      } else if (deltaY > 50 && startedFromState === "ball") {
+        updateWidgetState("preview");
+      } else {
         updateWidgetState("ball");
       }
     };
@@ -1551,31 +1657,22 @@ window.KOBLLUX_ARCHETYPES = {
     });
   }
 
-  // ── PLAYBACK ─────────────────────────────────────────────────────
+  // ===== PLAYBACK =====
   function ensureYTPlayer() {
     if (state.ytPlayer) {
-      if (state.ytReady) {
-        return state.ytPlayer;
-      }
+      if (state.ytReady) return state.ytPlayer;
       return state.ytPlayer;
     }
-
     if (!dom.ytContainer) {
       console.warn("YT container não encontrado");
       return null;
     }
-
     state.ytReady = false;
     state.ytPlayer = new YT.Player(dom.ytContainer, {
       height: "100%",
       width: "100%",
       videoId: "",
-      playerVars: {
-        autoplay: 0,
-        playsinline: 1,
-        modestbranding: 1,
-        rel: 0
-      },
+      playerVars: { autoplay: 0, playsinline: 1, modestbranding: 1, rel: 0 },
       events: {
         onReady: (e) => {
           console.log("YouTube player ready");
@@ -1602,27 +1699,18 @@ window.KOBLLUX_ARCHETYPES = {
         }
       }
     });
-
     return state.ytPlayer;
   }
 
   function playYT(track) {
     if (!track) return;
-
     if (!state.ytReady) {
       state.pendingTrackId = track.id;
-      if (!state.ytPlayer) {
-        ensureYTPlayer();
-      }
+      if (!state.ytPlayer) ensureYTPlayer();
       return;
     }
-
     const player = state.ytPlayer;
-    if (!player) {
-      console.warn("Player não disponível");
-      return;
-    }
-
+    if (!player) { console.warn("Player não disponível"); return; }
     try {
       if (track.type === "youtube_playlist" && track.playlistId) {
         player.loadPlaylist({ list: track.playlistId, index: 0 });
@@ -1643,9 +1731,7 @@ window.KOBLLUX_ARCHETYPES = {
 
   function playSC(url) {
     if (!dom.scContainer) return;
-
     dom.scContainer.innerHTML = '';
-
     const iframe = document.createElement('iframe');
     iframe.id = 'sc-frame';
     iframe.allow = 'autoplay';
@@ -1653,11 +1739,8 @@ window.KOBLLUX_ARCHETYPES = {
     iframe.style.height = '100%';
     iframe.style.border = 'none';
     iframe.src = `https://w.soundcloud.com/player/?url=${encodeURIComponent(url)}&auto_play=true&hide_related=true&show_comments=false&show_user=false&show_reposts=false&visual=false`;
-    
     dom.scContainer.appendChild(iframe);
-
     state.scWidget = SC.Widget('sc-frame');
-    
     state.scWidget.bind(SC.Widget.Events.READY, () => {
       state.scWidget.play();
       state.isPlaying = true;
@@ -1686,18 +1769,13 @@ window.KOBLLUX_ARCHETYPES = {
   function loadAndPlayById(trackId) {
     const track = getTrackById(trackId);
     if (!track) return;
-
     state.currentTrackId = trackId;
     state.activeEngine = track.type;
+    state.sentToGlobal = false;   // nova faixa, ainda não enviada
 
     try { dom.audio?.pause(); dom.audio?.removeAttribute('src'); dom.audio?.load(); } catch(e) {}
     try { if (state.ytPlayer && state.ytPlayer.pauseVideo) state.ytPlayer.pauseVideo(); } catch(e) {}
-    try { 
-      if (state.scWidget) {
-        state.scWidget.pause();
-        if (dom.scContainer) dom.scContainer.innerHTML = '';
-      }
-    } catch(e) {}
+    try { if (state.scWidget) { state.scWidget.pause(); if (dom.scContainer) dom.scContainer.innerHTML = ''; } } catch(e) {}
 
     syncPreviewAndMain(track);
 
@@ -1769,7 +1847,7 @@ window.KOBLLUX_ARCHETYPES = {
     if (prev) loadAndPlayById(prev.id);
   }
 
-  // ── PLAYLIST MANAGEMENT ──────────────────────────────────────────
+  // ===== PLAYLIST MANAGEMENT =====
   function setActivePlaylist(id) {
     state.db.activePlaylistId = id;
     DB.save(state.db);
@@ -1816,7 +1894,6 @@ window.KOBLLUX_ARCHETYPES = {
       track.favorite = true;
       state.db.activePlaylistId = FAVORITES_ID;
     } else if (playlist.id === INFODOSE_ID) {
-      // Infodose é automática (artist === "Infodose"); só navega até ela.
       state.db.activePlaylistId = INFODOSE_ID;
     } else {
       if (!playlist.trackIds.includes(trackId)) playlist.trackIds.unshift(trackId);
@@ -1843,6 +1920,7 @@ window.KOBLLUX_ARCHETYPES = {
         if (Array.isArray(p.trackIds)) p.trackIds = p.trackIds.filter(id => id !== trackId);
       });
       if (state.currentTrackId === trackId) { state.currentTrackId = null; }
+      if (track.type === 'local') KoduxAudioIDB.remove(trackId);
     } else {
       active.trackIds = (active.trackIds || []).filter(id => id !== trackId);
       if (state.currentTrackId === trackId) { state.currentTrackId = null; }
@@ -1879,7 +1957,6 @@ window.KOBLLUX_ARCHETYPES = {
   async function buildTrackFromUrl(url, base = {}) {
     const cleanUrl = normalizeUrl(url);
     if (!cleanUrl) throw new Error("Link vazio.");
-
     const track = {
       id:         base.id     || uid(),
       type:       base.type   || "local",
@@ -1892,7 +1969,6 @@ window.KOBLLUX_ARCHETYPES = {
       playlistId: base.playlistId || null,
       cadial:     base.cadial || null
     };
-
     const ytId     = extractYouTubeId(cleanUrl);
     const ytListId = extractYouTubePlaylistId(cleanUrl);
     const isYT = cleanUrl.includes("youtube.com") || cleanUrl.includes("youtu.be") || cleanUrl.includes("youtube-nocookie.com");
@@ -1963,19 +2039,13 @@ window.KOBLLUX_ARCHETYPES = {
       if (navigator.clipboard && navigator.clipboard.readText) {
         pasted = (await navigator.clipboard.readText() || "").trim();
       }
-    } catch (e) {
-      // Sem permissão de clipboard (comum em iOS/contexto sem gesto) — cai pro modo manual.
-    }
-
+    } catch (e) {}
     const looksLikeUrl = /^https?:\/\//i.test(pasted);
-
     if (looksLikeUrl && dom.linkInput) {
       dom.linkInput.value = pasted;
       await addLink();
       return;
     }
-
-    // Não achou link válido no clipboard: abre a gaveta pra digitar/colar manual.
     if (drawer) drawer.classList.add("open");
     if (dom.linkInput) dom.linkInput.focus();
   }
@@ -2018,34 +2088,63 @@ window.KOBLLUX_ARCHETYPES = {
     renderEverything();
   }
 
-  // ── EVENT HANDLERS ───────────────────────────────────────────────
+  async function importLocalFiles(fileList) {
+    const files = Array.from(fileList || []);
+    if (!files.length) return;
+    for (const file of files) {
+      if (!file.type.startsWith('audio/') && !/\.(mp3|wav|ogg|m4a)$/i.test(file.name)) continue;
+      const track = normalizeTrack({
+        type: 'local',
+        name: file.name.replace(/\.[^.]+$/, ''),
+        artist: 'Importado',
+        cover: 'https://picsum.photos/100',
+        blob: file
+      });
+      state.db.library.unshift(track);
+      await KoduxAudioIDB.put(track.id, file);
+    }
+    DB.save(state.db);
+    renderEverything();
+  }
+
   function openFullFromPreview(e) { if (e) e.stopPropagation(); updateWidgetState("full"); }
-  
-  function collapseToBall(e) { 
+  function collapseToBall(e) {
     if (e) e.stopPropagation();
-    // Transição corrigida para ter o estágio intermediário (preview com 78px) antes de virar a "ball"
     if (state.widgetState === "full" || state.widgetState === "footer") {
         updateWidgetState("preview");
     } else {
         updateWidgetState("ball");
     }
   }
-  
+
   function handleClickOutside(e) {
     if (state.widgetState === "preview" && dom.widget && !dom.widget.contains(e.target)) {
       updateWidgetState("ball");
     }
   }
 
-  // ── INICIALIZAÇÃO ────────────────────────────────────────────────
+  function toast(msg) {
+    const toastContainer = document.getElementById('di_toast') || (() => {
+      const d = document.createElement('div');
+      d.id = 'di_toast';
+      d.className = 'fixed top-28 left-1/2 -translate-x-1/2 z-[300] pointer-events-none flex flex-col items-center gap-2';
+      document.body.appendChild(d);
+      return d;
+    })();
+    const el = document.createElement('div');
+    el.className = "v-pill bg-black/60 border-white/10 backdrop-blur-xl text-xs shadow-2xl";
+    el.textContent = msg;
+    toastContainer.appendChild(el);
+    setTimeout(() => el.remove(), 3000);
+  }
+
+  // ===== INICIALIZAÇÃO =====
   function initKoduxPlayer() {
     initDOM();
     if (!dom.widget) {
       console.warn("KODUX Player: widget não encontrado.");
       return;
     }
-
-    // Inicializa o banco injetando o PRELOADED para garantir sincronia
     state.db = DB.init(ARCHETYPES, PRELOADED);
 
     global.openFullFromPreview = openFullFromPreview;
@@ -2062,6 +2161,8 @@ window.KOBLLUX_ARCHETYPES = {
     global.removeTrack = removeTrack;
     global.quickAddToSelectedPlaylist = quickAddToSelectedPlaylist;
     global.createPlaylist = createPlaylist;
+    global.importLocalFiles = importLocalFiles;
+    global.openVisualizer = openVisualizer;
 
     global.onYouTubeIframeAPIReady = function() {
       console.log("YouTube API ready");
@@ -2088,19 +2189,37 @@ window.KOBLLUX_ARCHETYPES = {
       if (state.widgetState === "ball") updateWidgetState("preview");
     });
 
+    dom.ball.addEventListener('dblclick', (e) => {
+      e.stopPropagation();
+      openVisualizer(e);
+    });
+
+    if (dom.localAudioInput) {
+      dom.localAudioInput.addEventListener('change', (e) => {
+        importLocalFiles(e.target.files);
+        e.target.value = '';
+      });
+    }
+
     initDrag();
     renderEverything();
     updateWidgetState("ball");
-    hydratePreloadedTracks(); // Atualiza capa/título de fontes externas asíncronamente
+    hydratePreloadedTracks();
 
-    console.log("⚫ KODUX Player inicializado.");
+    DB.hydrateLocalBlobs(state.db).then(() => renderEverything());
+
+    console.log("⚫ KODUX Player + Global-Player integrados (com indicador visual).");
   }
 
   global.initKoduxPlayer = initKoduxPlayer;
 
 })(window);
 
-
+document.addEventListener('DOMContentLoaded', () => {
+  if (typeof initKoduxPlayer === 'function') {
+    initKoduxPlayer();
+  }
+});
 </script>
 
  <script>

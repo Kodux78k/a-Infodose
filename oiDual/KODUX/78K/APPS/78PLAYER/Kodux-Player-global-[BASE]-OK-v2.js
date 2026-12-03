@@ -50,7 +50,8 @@ n.textContent=
 x.textContent;
 document.body.appendChild(n);
 });
-})(`<!DOCTYPE html>
+})(`
+<!DOCTYPE html>
 <html>
 <head>
 <meta charset="UTF-8">
