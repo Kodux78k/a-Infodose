@@ -1,7 +1,7 @@
 /* RUNTIME · FULL BUNDLE (from extracted parts) → #inject-here
  * Estilos: 4 · Scripts: 3
  */
-(function( htmlStr, jsArr, s){
+(function(htmlStr, jsArr, s){
   const t = document.querySelector(s) || document.body;
   if(htmlStr){
     const p = new DOMParser();
