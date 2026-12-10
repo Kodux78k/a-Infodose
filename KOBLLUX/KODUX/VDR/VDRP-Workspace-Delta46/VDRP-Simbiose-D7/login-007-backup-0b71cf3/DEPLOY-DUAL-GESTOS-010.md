@@ -1,0 +1,2 @@
+# Portal 007 · Gestos 010
+As molduras do print são referências de dimensionamento, não cores do portal: painel externo, conteúdo com recuo e cards deitados no trilho. A pista inferior alterna Biblioteca e Dual Tab com swipe horizontal ou botões. O gesto dentro de uma prateleira rola só a prateleira. Rolagem vertical permanece nativa. Login, autenticação, catálogo e permissões não mudam. Backup completo da 009: login-007-backup-5ad174c/.
