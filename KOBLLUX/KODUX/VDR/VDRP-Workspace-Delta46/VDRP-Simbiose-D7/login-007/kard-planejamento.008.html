@@ -1,0 +1,2584 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; frame-src 'self' about:; media-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#05070a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>KardSplash · Delta5-B-ASCII</title>
+  <link rel="apple-touch-icon" href="icon-192.png">
+
+  <!-- Dependências locais do Portal 07. Coloque este HTML na mesma pasta do portal. -->
+  <style id="fusion-core-runtime">
+:root{
+  --bg-deep: #030406;
+  --bg-gradient: linear-gradient(180deg,#000,#111);
+  --bg: var(--bg-gradient);
+  --text: #d7d7d7;
+  --neon-cyan: #00f2ff;
+  --neon-purple: #bd00ff;
+  --neon-gold: #ffd700;
+  --neon-danger: #ff2a6d;
+  --neon-success: #00ff9d;
+
+  --font-ui: 'Montserrat', sans-serif;
+  --font-code: 'JetBrains Mono', monospace;
+
+  --glass-surface: rgba(18,18,22,0.12);
+  --glass-border: rgba(255,255,255,0.06);
+  --ease-overshoot: cubic-bezier(0.34, 1.3, 0.64, 1);
+  --ease-smooth: cubic-bezier(0.23, 1, 0.32, 1);
+
+  /* Dynamic hash-driven colors (setados por JS em updateInterface) */
+  --orb-primary: #78e3ff;
+  --orb-secondary: #b978ff;
+  --orb-accent: #ffffff;
+
+  --orb-speed: 7.8s;
+  --snap-height: 80px;
+}
+
+/* BASE */
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;outline:none;user-select:none}
+body{
+  height:100vh; margin:0; overflow:auto;
+  font-family:var(--font-ui); background:var(--bg); color:var(--text);
+}
+.cyber-input, input, textarea { user-select:text !important; -webkit-user-select:text !important; }
+
+/* AMBIENT — usa as cores dinâmicas do hash */
+.ambient-light{position:fixed;inset:0;z-index:0;pointer-events:none}
+.blob{position:absolute;border-radius:50%;filter:blur(100px);opacity:0.39;animation:float 25s infinite alternate ease-in-out}
+.blob-1{width:60vw;height:60vw;background:var(--orb-primary);top:-20%;left:-20%}
+.blob-2{width:50vw;height:78vw;background:var(--orb-secondary);bottom:-20%;right:-20%;animation-delay:-5s}
+@keyframes float{0%{transform:translate(0,0)}100%{transform:translate(40px,60px)}}
+@keyframes gradientFlow{0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%}}
+
+/* SNAP ZONES */
+#snap-zone, #snap-zone-bottom {
+  position: fixed; left: 0; right: 0;
+  height: var(--snap-height);
+  opacity: 0; pointer-events: none;
+  transition: opacity 0.3s ease;
+  z-index: 9000;
+}
+#snap-zone {
+  top: 0;
+  background: linear-gradient(to bottom, rgba(0, 242, 255, 0.25), transparent);
+  box-shadow: 0 0 40px rgba(0, 242, 255, 0.1);
+}
+#snap-zone-bottom {
+  bottom: 0;
+  background: linear-gradient(to top, rgba(189, 0, 255, 0.25), transparent);
+  box-shadow: 0 0 40px rgba(189, 0, 255, 0.1);
+}
+#snap-zone.active, #snap-zone-bottom.active { opacity: 1; }
+
+/* CONTAINER */
+.container{position:absolute;inset:0;pointer-events:none;display:flex;align-items:center;justify-content:center;perspective:1200px;z-index:10}
+
+/* FUSION CARD BASE */
+.fusion-card{
+  pointer-events:auto;
+  width:100%; max-width:440px;
+  max-height:78vh; overflow-y:auto; overflow-x:hidden;
+  background:var(--glass-surface); 
+backdrop-filter:blur(1px); 
+-webkit-backdrop-filter:blur(1px);
+  border:1px solid var(--glass-border); border-radius:36px; padding:30px 25px;
+  box-shadow:0 40px 100px rgba(0,0,0,0.8);
+  position:relative; opacity:0; transform:translateY(50px) scale(0.96);
+  display:flex; flex-direction:column; gap:8px;
+  transition: width 0.5s var(--ease-smooth), height 0.5s var(--ease-smooth), border-radius 0.5s var(--ease-smooth), opacity 0.4s, left 0.4s var(--ease-smooth), top 0.4s var(--ease-smooth), box-shadow 0.4s;
+  will-change: transform, width, height, border-radius, left, top;
+  touch-action: none;
+}
+.fusion-card::-webkit-scrollbar{display:none}
+.fusion-card.active{opacity:1;transform:translateY(0) scale(1)}
+.fusion-card.closed{width:260px;padding:14px 16px;border-radius:22px}
+.fusion-card.closed .card-body{display:none}
+
+/* ORB MODE — SEM drop shadow */
+.fusion-card.orb{
+  position:fixed !important;
+  width:68px !important;height:68px !important;
+  padding:0 !important;border-radius:50% !important;
+  align-items:center;justify-content:center;
+  box-shadow:none;
+  z-index:9999; cursor:grab; overflow:visible;
+}
+.fusion-card.orb:active{cursor:grabbing;transform:scale(0.95)}
+.fusion-card.orb .text-block, .fusion-card.orb .clock-widget, .fusion-card.orb .card-body, .fusion-card.orb .small-preview{display:none !important}
+.fusion-card.orb .card-header{margin:0;width:100%;height:100%;justify-content:center;padding:0}
+.fusion-card.orb .avatar-slot{width:54px;height:54px;border-radius:50%;margin:0;opacity:1;pointer-events:none}
+
+.orb-menu-trigger{
+  position:absolute;bottom:-30px;left:50%;transform:translateX(-50%);
+  width:24px;height:24px;background:rgba(0,0,0,0.5);border:1px solid rgba(255,255,255,0.2);
+  border-radius:50%;display:none;align-items:center;justify-content:center;cursor:pointer;
+  color:#fff;font-size:12px;pointer-events:auto;backdrop-filter:blur(4px);
+}
+.fusion-card.orb:hover .orb-menu-trigger{display:flex}
+
+/* HUD (TOP) */
+.fusion-card.hud{
+  position:fixed !important; top:0 !important; left:50% !important;
+  transform:translateX(-50%) !important;
+  width:96% !important; max-width:600px !important; height:64px !important;
+  padding:0 16px !important; border-radius:0 0 24px 24px !important;
+  flex-direction:row; align-items:center; justify-content:space-between;
+  box-shadow:0 10px 40px rgba(0,0,0,0.7); z-index:9999; overflow:visible;
+  border-top:none; opacity:0.78; touch-action:none;
+}
+.fusion-card.hud .card-body, .fusion-card.hud .small-preview{display:none !important}
+.fusion-card.hud .card-header{margin:0;width:100%;justify-content:space-between}
+.fusion-card.hud .avatar-slot{width:40px;height:40px}
+.fusion-card.hud .brand-dual{font-size:1.2rem;margin:0}
+.fusion-card.hud .greeting-row{display:none}
+.fusion-card.hud .text-block{flex:unset}
+
+/* DOCK-BOTTOM — SEM drop shadow */
+.fusion-card.dock-bottom{
+  position:fixed !important; bottom:0 !important; left:50% !important;
+  transform:translateX(-50%) !important;
+  width:96% !important; max-width:600px !important; height:64px !important;
+  padding:0 16px !important; border-radius:24px 24px 0 0 !important;
+  flex-direction:row; align-items:center; justify-content:space-between;
+  box-shadow:none; z-index:9999; overflow:visible;
+  border-bottom:none; opacity:0.85; touch-action:none;
+}
+.fusion-card.dock-bottom .card-body, .fusion-card.dock-bottom .small-preview{display:none !important}
+.fusion-card.dock-bottom .card-header{margin:0;width:100%;justify-content:space-between}
+.fusion-card.dock-bottom .avatar-slot{width:40px;height:40px}
+.fusion-card.dock-bottom .brand-dual{font-size:1.2rem;margin:0}
+.fusion-card.dock-bottom .greeting-row{display:none}
+.fusion-card.dock-bottom .text-block{flex:unset}
+
+/* Drag handle */
+.drag-handle{
+  width:60px;height:5px;background:rgba(255,255,255,0.15);border-radius:10px;
+  position:absolute;bottom:8px;left:50%;transform:translateX(-50%);display:none;cursor:grab;pointer-events:none;
+  transition:background 0.3s;
+}
+.fusion-card.hud:active .drag-handle,
+.fusion-card.dock-bottom:active .drag-handle{background:var(--orb-primary);width:70px}
+.fusion-card.hud .drag-handle{display:block;bottom:8px}
+.fusion-card.dock-bottom .drag-handle{display:block;bottom:auto;top:8px}
+.hud-menu-btn{display:none;background:transparent;border:none;color:rgba(255,255,255,0.6);cursor:pointer}
+.fusion-card.hud .hud-menu-btn,
+.fusion-card.dock-bottom .hud-menu-btn{display:block}
+
+/* HEADER & ELEMENTS */
+.card-header{display:flex;align-items:center;gap:15px;margin-bottom:18px;width:100%;cursor:pointer;touch-action:none}
+.avatar-slot{width:64px;height:64px;border-radius:50%;overflow:visible;opacity:0;transition:opacity 0.35s}
+.avatar-slot.shown{opacity:1}
+
+.avatar-slot .dual-orb-wrap {
+  --orb-size: 100% !important;
+  width: 100%; height: 100%;
+  pointer-events: none;
+}
+.avatar-slot .dual-orb-svg { opacity: .9; filter: brightness(.82) saturate(1.1); }
+.avatar-slot .dual-orb-halo { opacity: .6; }
+
+.text-block{flex:1;display:flex;flex-direction:column;justify-content:center}
+.greeting-row{font-size:1.5rem;line-height:1;display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
+.txt-thin{font-weight:200;color:rgba(255,255,255,0.7)}
+.txt-heavy{font-weight:600;color:#fff}
+
+/* brand-dual agora usa as cores dinâmicas do hash */
+.brand-dual{
+  font-size:2.2rem;font-weight:900;line-height:0.95;text-transform:uppercase;letter-spacing:-2px;margin-top:4px;
+  background:linear-gradient(-45deg,#fff,var(--orb-primary),var(--orb-secondary),#fff);
+  background-size:300%;-webkit-background-clip:text;-webkit-text-fill-color:transparent;animation:gradientFlow 4s ease infinite;
+}
+
+.clock-widget{text-align:right}
+.time-display{font-family:var(--font-code);font-size:1rem;color:rgba(255,255,255,0.5);font-weight:700}
+.status-led{font-size:0.6rem;color:var(--orb-primary);text-transform:uppercase;letter-spacing:1px;margin-top:4px;display:block;transition:color 0.4s}
+
+/* SMALL PREVIEW */
+.small-preview{display:none;align-items:center;gap:10px;margin-top:8px;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,0.02);border:1px solid rgba(255,255,255,0.03);font-family:var(--font-code);font-size:0.86rem;color:rgba(255,255,255,0.9);cursor:pointer;transition:border-color 0.25s}
+.small-preview:hover{border-color:color-mix(in srgb, var(--orb-primary) 40%, transparent)}
+.small-preview .mini-avatar{width:30px;height:30px;border-radius:6px;flex-shrink:0;overflow:hidden;display:inline-flex;align-items:center;justify-content:center}
+.small-preview .small-text{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:calc(100% - 110px)}
+.small-preview .ident-badge{margin-left:auto;font-weight:700;font-size:0.78rem;padding:4px 8px;border-radius:999px;background:rgba(255,255,255,0.03);color:rgba(255,255,255,0.9);border:1px solid rgba(255,255,255,0.02)}
+.fusion-card.closed:not(.orb):not(.hud):not(.dock-bottom) .small-preview{display:flex}
+
+/* CARD BODY */
+.card-body{display:flex;flex-direction:column;gap:12px}
+.stagger-item{opacity:0;transform:translateY(15px);transition:opacity 0.4s ease, transform 0.4s var(--ease-overshoot)}
+.content-visible .stagger-item{opacity:1;transform:translateY(0)}
+.content-visible .stagger-item:nth-child(1){transition-delay:0.1s}
+.content-visible .stagger-item:nth-child(2){transition-delay:0.18s}
+.content-visible .stagger-item:nth-child(3){transition-delay:0.25s}
+
+/* INPUTS & SECTIONS */
+.cyber-input{width:100%;background:rgba(0,0,0,0.3);border:1px solid rgba(255,255,255,0.1);border-radius:16px;padding:16px 50px 16px 18px;color:#fff;font-family:var(--font-code);font-size:0.9rem;transition:border-color 0.25s, box-shadow 0.25s}
+.cyber-input:focus{border-color:var(--orb-primary);box-shadow:0 0 0 3px color-mix(in srgb, var(--orb-primary) 12%, transparent)}
+
+.activation-wrap{display:flex;flex-direction:column;gap:8px}
+.activation-card{background:rgba(0,0,0,0.25);border:1px solid rgba(255,255,255,0.04);padding:12px;border-radius:10px;overflow-y:auto;transition:all 320ms var(--ease-smooth)}
+.activation-pre{font-family:var(--font-code);white-space:pre-wrap;margin:0;padding:8px;background:rgba(0,0,0,0.12);border-radius:8px;border:1px dashed rgba(255,255,255,0.03);color:#fff;font-size:0.75rem}
+.activation-hidden{max-height:0;opacity:0;padding:0 12px;pointer-events:none;margin-top:0}
+.activation-open{max-height:567px;opacity:1;padding:12px;margin-top:4px}
+.activation-toggle{display:flex;align-items:center;justify-content:space-between;padding:8px 4px;cursor:pointer;opacity:0.9;transition:0.2s;border-radius:10px}
+.activation-toggle:hover{opacity:1}
+
+.trigger-btn{width:100%;padding:12px;border:1px dashed rgba(255,255,255,0.1);border-radius:12px;background:rgba(255,255,255,0.02);color:rgba(255,255,255,0.5);font-size:0.75rem;letter-spacing:2px;text-transform:uppercase;cursor:pointer;display:flex;justify-content:center;align-items:center;gap:8px;transition:0.2s}
+.trigger-btn:hover{background:rgba(255,255,255,0.04);color:#fff;border-color:color-mix(in srgb, var(--orb-primary) 45%, transparent)}
+.mode-btn{background:color-mix(in srgb, var(--orb-primary) 5%, transparent);border-color:color-mix(in srgb, var(--orb-primary) 20%, transparent);color:var(--orb-primary)}
+.mode-btn.active-mode{background:var(--orb-primary);color:#000;box-shadow:0 0 20px color-mix(in srgb, var(--orb-primary) 40%, transparent);border-color:transparent}
+
+/* FORM ELEMENTS */
+.section-title { font-size: 0.7rem; font-weight: 700; color: rgba(255,255,255,0.4); margin-bottom: 4px; text-transform: uppercase; }
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+.form-row{display:flex;gap:8px}
+.form-row input, .form-grid input{width:100%;padding:10px 12px;border-radius:8px;border:1px solid rgba(255,255,255,0.08);background:#030406;color:#fff;font-family:var(--font-code);font-size:0.85rem;transition:border-color 0.25s, box-shadow 0.25s}
+.form-row input:focus, .form-grid input:focus{border-color:var(--orb-primary);box-shadow:0 0 0 3px color-mix(in srgb, var(--orb-primary) 12%, transparent)}
+
+/* Inputs soltos do SYSTEM panel */
+#infodoseNameInput,
+#apiKeyInput {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(255,255,255,0.08);
+  background: #030406;
+  color: #fff;
+  font-family: var(--font-code);
+  font-size: 0.85rem;
+  transition: border-color 0.25s, box-shadow 0.25s;
+}
+#infodoseNameInput { margin-bottom: 8px; }
+#apiKeyInput { margin-bottom: 6px; }
+#infodoseNameInput:focus,
+#apiKeyInput:focus {
+  border-color: var(--orb-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--orb-primary) 12%, transparent);
+}
+
+select.btn{ width:100%; padding:8px; background:rgba(0,0,0,0.4); color:#fff; border:1px solid rgba(255,255,255,0.1); border-radius:6px; }
+
+/* MODALS & TOASTS */
+.toaster-wrap{position:fixed;right:20px;bottom:20px;z-index:99999;display:flex;flex-direction:column;gap:8px;pointer-events:none}
+.toaster{pointer-events:auto;background:linear-gradient(180deg,#0b1220,#071018);border:1px solid rgba(255,255,255,0.06);padding:10px 14px;border-radius:10px;box-shadow:0 18px 40px rgba(0,0,0,0.6);font-family:var(--font-ui);font-size:0.95rem;opacity:0;transform:translateY(8px);transition:all 260ms var(--ease-smooth)}
+.toaster.show{opacity:1;transform:translateY(0)}
+.toaster.error{border-color:var(--neon-danger);color:var(--neon-danger)}
+.toaster.success{border-color:var(--orb-primary);color:var(--orb-primary)}
+
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.65);display:none;align-items:center;justify-content:center;z-index:99998;backdrop-filter:blur(8px)}
+.keys-card{width:90%;max-width:760px;background:linear-gradient(180deg,#071018,#0b1220);border:1px solid rgba(255,255,255,0.08);padding:20px;border-radius:16px;color:#fff;box-shadow:0 20px 50px rgba(0,0,0,0.8);max-height:90vh;display:flex;flex-direction:column}
+.keys-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:15px;padding-bottom:10px;border-bottom:1px solid rgba(255,255,255,0.05)}
+.key-list{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding-right:6px;min-height:100px}
+.key-item{display:flex;align-items:center;gap:8px;padding:12px;border-radius:10px;background:rgba(255,255,255,0.02);border:1px solid rgba(255,255,255,0.02);transition:border-color 0.25s, background 0.25s}
+.key-item.active-item{background:color-mix(in srgb, var(--orb-primary) 6%, transparent);border-color:color-mix(in srgb, var(--orb-primary) 25%, transparent)}
+.small-btn{background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.1);padding:6px 10px;border-radius:8px;color:#fff;cursor:pointer;font-size:0.75rem;text-transform:uppercase;font-weight:600;transition:0.2s}
+.small-btn:hover{background:rgba(255,255,255,0.08);border-color:rgba(255,255,255,0.2)}
+.small-btn.active-btn{background:var(--orb-primary);color:#000;border:none}
+.danger{color:var(--neon-danger);border-color:rgba(255,42,109,0.3)}
+
+.vault-icon{width:50px;height:50px;margin:0 auto 15px;color:var(--neon-purple);background:rgba(189,0,255,0.1);border-radius:50%;display:flex;align-items:center;justify-content:center}
+#vaultModal .keys-card{max-width:400px;text-align:center}
+
+@media (max-width:600px){
+  .keys-card{padding:15px}
+  .form-grid{grid-template-columns:1fr}
+}
+
+/* OVERRIDE ASCII */
+.activation-card{
+  background: linear-gradient(180deg, rgba(8,12,18,.92), rgba(6,8,12,.78));
+  border: 1px solid rgba(255,255,255,.06);
+  box-shadow: 0 18px 50px rgba(0,0,0,.35);
+}
+.activation-toggle{
+  background: rgba(255,255,255,.02);
+  border: 1px solid rgba(255,255,255,.05);
+  backdrop-filter: blur(10px);
+  border-radius: 12px;
+}
+.activation-pre{
+  margin: 0; padding: 14px 14px 12px; border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--orb-primary) 15%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--orb-primary) 5%, transparent), color-mix(in srgb, var(--orb-secondary) 3%, transparent)), rgba(0,0,0,.18);
+  color: #eafcff; font-family: var(--font-code); font-size: 0.82rem; line-height: 1.35;
+  letter-spacing: .02em; white-space: pre; overflow-x: auto;
+  text-shadow: 0 0 10px color-mix(in srgb, var(--orb-primary) 10%, transparent);
+  transition: border-color 0.4s, background 0.4s;
+}
+.activation-badge{
+  display:inline-flex; align-items:center; justify-content:center;
+  min-width: 54px; padding: 4px 8px; border-radius: 999px;
+  font-family: var(--font-code); font-size: 0.72rem;
+  color: var(--orb-primary); background: color-mix(in srgb, var(--orb-primary) 6%, transparent);
+  border: 1px solid color-mix(in srgb, var(--orb-primary) 20%, transparent);
+  transition: color 0.4s, background 0.4s, border-color 0.4s;
+}
+.activation-mini svg{ filter: drop-shadow(0 0 10px rgba(0,242,255,.10)); }
+
+.dual-orb-svg .orb-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: orbSpin var(--orb-spin-speed) linear infinite;
+}
+
+/* ORB AVATAR */
+.orb { width: 40%; height: 40%; border-radius: 50%; display: grid; place-items: center; }
+.orb-core {
+  width: 100%; height: 100%; border-radius: 50%;
+  background:
+    radial-gradient(circle at 30% 30%, var(--orb-accent), transparent 60%),
+    radial-gradient(circle at 70% 70%, var(--orb-primary), var(--orb-secondary));
+  box-shadow: 0 0 18px var(--orb-primary), 0 0 36px rgba(120,227,255,0.4);
+  animation: orbSpin var(--orb-speed) linear infinite;
+}
+@keyframes orbSpin { to { transform: rotate(360deg); } }
+@keyframes orbPulse { from { transform: scale(1); } to { transform: scale(1.15); } }
+
+.dual-orb-wrap{
+  --orb-speed:4s; --orb-spin-speed:12s; --orb-pulse-speed:2.2s;
+  position:relative; display:inline-grid; place-items:center;
+  width:var(--orb-size,64px); aspect-ratio:1;
+  perspective:900px; transform-style:preserve-3d;
+  user-select:none; cursor:pointer;
+}
+.dual-orb-svg{ width:100%; height:100%; display:block; opacity:.78; }
+.dual-orb-shell{
+  position:absolute; inset:10%; display:grid; place-items:center;
+  transform-style:preserve-3d; animation:fcOrbFloat 6s ease-in-out infinite;
+  pointer-events:none;
+}
+.dual-orb-halo{
+  position:absolute; inset:-24%; border-radius:50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--orb-primary) 25%, transparent), color-mix(in srgb, var(--orb-secondary) 8%, transparent) 42%, transparent 70%);
+  filter:blur(18px); opacity:.9;
+  animation:fcOrbPulse var(--orb-pulse-speed) ease-in-out infinite;
+  transform:translateZ(-18px);
+}
+.dual-orb-core{
+  position:relative; width:42%; height:42%; border-radius:50%;
+  transform-style:preserve-3d; transform:translateZ(18px);
+  background:
+    radial-gradient(circle at 30% 28%, rgba(255,255,255,.95) 0%, rgba(255,255,255,.32) 8%, rgba(255,255,255,0) 26%),
+    radial-gradient(circle at 70% 72%, var(--orb-primary,#78e3ff) 0%, var(--orb-secondary,#b978ff) 74%);
+  box-shadow:
+    0 0 16px rgba(120,227,255,.55), 0 0 34px rgba(120,227,255,.25),
+    inset -10px -12px 20px rgba(0,0,0,.38), inset 10px 10px 18px rgba(255,255,255,.12);
+  animation:fcOrbSpin var(--orb-spin-speed) linear infinite;
+}
+.dual-orb-core::before{
+  content:""; position:absolute; inset:-42%; border-radius:50%;
+  background: radial-gradient(circle, rgba(255,255,255,.16), transparent 66%);
+  filter:blur(10px); opacity:.75;
+}
+.dual-orb-core::after{
+  content:""; position:absolute; inset:12%; border-radius:50%;
+  background: radial-gradient(circle at 35% 35%, rgba(255,255,255,.65), transparent 58%);
+  opacity:.55; mix-blend-mode:screen;
+}
+.dual-orb-wrap:active{ transform:scale(.94); }
+.dual-orb-wrap:hover{ transform:scale(1.03); }
+.dual-orb-wrap.speaking .dual-orb-core{ animation: fcOrbSpin 2s linear infinite, fcOrbBreathe .55s ease-in-out infinite alternate; }
+.dual-orb-wrap.speaking .dual-orb-halo{ animation: fcOrbPulse .85s ease-in-out infinite; }
+@keyframes fcOrbBreathe{
+  0%,100%{ transform:translateZ(0) scale(1); opacity:.82; filter:brightness(1); }
+  50%{ transform:translateZ(0) scale(1.08); opacity:1; filter:brightness(1.22); }
+}
+@keyframes fcOrbSpinX{ from { transform:rotate(0deg); } to { transform:rotate(360deg); } }
+@keyframes fcOrbPulse{ 0% { transform:scale(.78); opacity:.55; } 100% { transform:scale(1.28); opacity:0; } }
+@keyframes fcOrbFloat{
+  0%,100%{ transform: translateY(0) rotateX(0deg) rotateY(0deg); }
+  50%{ transform: translateY(-2px) rotateX(10deg) rotateY(-10deg); }
+}
+
+/* --- CSS Override: Fix Fusion Card Preview Overflow --- */
+.fusion-card .text-block {
+  min-width: 0;
+  overflow: hidden;
+}
+.fusion-card .greeting-row {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fusion-card .brand-dual {
+  white-space: nowrap;
+}
+.fusion-card .clock-widget {
+  flex-shrink: 0;
+  text-align: right;
+}
+
+
+/* =============================================================
+   DELTA 1 · Compact identity / splash / heartbeat
+   ============================================================= */
+.container { position: fixed; perspective: none; padding: 12px; }
+.ambient-light { overflow: hidden; }
+.ambient-light .blob { opacity: .19; width: clamp(180px, 65vmin, 420px); height: clamp(180px, 65vmin, 420px); filter: blur(clamp(45px, 12vmin, 90px)); }
+#mainCard { max-height: min(78dvh, calc(100dvh - 96px)); touch-action: pan-y; overscroll-behavior: contain; box-shadow: none; }
+#mainCard.closed:not(.orb):not(.hud):not(.dock-bottom) { width: min(310px, 100%); }
+#mainCard.orb, #mainCard.hud, #mainCard.dock-bottom { touch-action: none; box-shadow: none; }
+#mainCard.hud, #mainCard.dock-bottom { transform: translateX(-50%) translateY(var(--delta-drag-y, 0px)) !important; }
+#mainCard .card-header { gap: 10px; flex-shrink: 0; }
+#mainCard .card-body { flex-shrink: 0; }
+#mainCard .avatar-slot { flex: 0 0 64px; width: 64px; height: 64px; overflow: hidden; }
+#mainCard.orb .avatar-slot { flex-basis: 54px; width: 54px; height: 54px; }
+#mainCard.hud .avatar-slot, #mainCard.dock-bottom .avatar-slot { flex-basis: 40px; width: 40px; height: 40px; }
+#mainCard .dual-orb-wrap { max-width: 100%; max-height: 100%; }
+#mainCard .dual-orb-halo, #mainCard .dual-orb-core::before { display: none; }
+#mainCard .dual-orb-core { box-shadow: none; }
+#mainCard .activation-mini svg, #mainCard .dual-orb-svg { filter: none; }
+#mainCard .activation-pre { text-shadow: none; }
+#mainCard .mode-btn.active-mode, #snap-zone, #snap-zone-bottom { box-shadow: none; }
+#heartbeatStatus { display: flex; align-items: center; justify-content: flex-end; gap: 5px; height: 14px; line-height: 1; white-space: nowrap; font-size: 9px; letter-spacing: .4px; }
+.heartbeat-dot { width: 7px; height: 7px; flex: 0 0 7px; border-radius: 50%; background: currentColor; animation: deltaHeartbeat 1.8s ease-in-out infinite; }
+@keyframes deltaHeartbeat { 0%,100% { opacity: .5; transform: scale(.75); } 45% { opacity: 1; transform: scale(1); } }
+#mainCard .small-preview { min-width: 0; }
+#mainCard .small-text { flex: 1; min-width: 0; max-width: none; }
+#fusionGoBtn { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; min-height: 34px; padding: 5px 8px; border: 1px solid var(--glass-border); border-radius: 8px; background: transparent; color: var(--orb-primary); font: 600 10px var(--font-ui); cursor: pointer; }
+#mainCard #systemCard.activation-open { max-height: none; overflow: visible; }
+#mainCard #systemCard.activation-hidden { visibility: hidden; overflow: hidden; }
+.kard-auth { border: 1px solid var(--glass-border); border-radius: 10px; margin: 3px 0 12px; background: rgba(255,255,255,.025); }
+.kard-auth summary { display: flex; align-items: center; gap: 8px; padding: 9px 10px; min-height: 44px; cursor: pointer; font-size: .75rem; list-style: none; }
+.kard-auth summary::-webkit-details-marker { display: none; }
+.kard-auth summary::before { content: ''; width: 6px; height: 6px; border-right: 1px solid currentColor; border-bottom: 1px solid currentColor; transform: rotate(-45deg); flex: 0 0 6px; }
+.kard-auth[open] summary::before { transform: rotate(45deg); }
+.auth-badge { margin-left: auto; color: var(--orb-primary); font: 10px var(--font-code); }
+.auth-content { padding: 0 10px 10px; display: grid; gap: 8px; }
+.kard-auth [hidden] { display: none !important; }
+#kblx-form, #kblx-conta { display: grid; gap: 7px; }
+#kblx-form label { display: grid; gap: 4px; font-size: .72rem; color: #aaa; }
+#kblx-status, #kblx-conta-nome, #kblx-conta-email { margin: 0; font-size: .72rem; color: #aaa; overflow-wrap: anywhere; line-height: 1.45; }
+#kblx-form input { width: 100%; min-height: 44px; color: var(--text); background: rgba(0,0,0,.25); border: 1px solid rgba(255,255,255,.12); border-radius: 8px; padding: 10px; font-size: 16px; }
+.auth-button { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; width: 100%; background: transparent; border: 1px solid rgba(255,255,255,.12); border-radius: 8px; color: var(--text); font: 600 .75rem var(--font-ui); cursor: pointer; }
+.auth-button:disabled, .auth-link:disabled { opacity: .45; }
+.auth-link { min-height: 44px; color: var(--orb-primary); background: transparent; border: 0; font: 600 .72rem var(--font-ui); cursor: pointer; }
+#kblx-ou { margin: 0; text-align: center; color: #aaa; font-size: .7rem; }
+#kblx-conta-nome { color: var(--text); font-weight: 700; }
+.delta-actions { display: flex; gap: 8px; margin-top: 8px; }
+.delta-actions button { flex: 1; min-height: 44px; }
+#deltaDock { position: fixed; z-index: 10000; bottom: max(4px, env(safe-area-inset-bottom)); left: 50%; right: auto; transform: translateX(-50%); display: grid; place-items: center; width: 44px; height: 44px; min-height: 44px; padding: 0; border: 1px solid var(--glass-border); border-radius: 24px; background: #101317; color: var(--orb-primary); font: 600 10px var(--font-ui); cursor: pointer; }
+#deltaDock.near { border-color: var(--orb-primary); }
+body:has(#mainCard.dock-bottom) #deltaDock { bottom: calc(72px + env(safe-area-inset-bottom)); }
+#deltaDock svg { width: 20px; height: 20px; pointer-events: none; }
+#deltaDock { touch-action: manipulation; }
+#deltaDock[aria-expanded="false"] { border-color: var(--orb-primary); }
+#mainCard.delta-docked { visibility: hidden; pointer-events: none; }
+#mainCard button:active, #deltaDock:active { scale: .97; }
+#mainCard button:focus-visible, #mainCard summary:focus-visible, #deltaDock:focus-visible { outline: 2px solid var(--orb-primary); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .blob, .heartbeat-dot, .dual-orb-wrap *, .brand-dual { animation: none !important; } }
+
+
+/* DELTA 2 — greeting editor / crystal composer */
+#mainCard .greeting-row { flex-wrap: nowrap; gap: 5px; overflow: visible; }
+#mainCard #lblHello { flex: 0 0 auto; }
+#lblName { display: flex; flex: 1; min-width: 0; }
+#kardinputUser { width: 100%; min-width: 0; border: 1px solid transparent; border-radius: 7px; background: transparent; padding: 3px 5px; color: inherit; font: inherit; font-size: max(16px, .88em); text-overflow: ellipsis; touch-action: manipulation; }
+#kardinputUser[data-guest="true"] { border: 1px dashed color-mix(in srgb, var(--orb-primary) 55%, transparent); }
+#kardinputUser:focus { border: 1px dashed var(--orb-primary); outline: none; }
+#mainCard .card-header:has(#kardinputUser:focus) { touch-action: auto; }
+.crystal-form { display: flex; align-items: flex-end; gap: 6px; padding: 5px; border: 1px solid var(--glass-border); border-radius: 16px; background: rgba(0,0,0,.22); }
+.crystal-form:focus-within { border-color: var(--orb-primary); }
+#kardMessageInput { flex: 1; min-width: 0; min-height: 44px; max-height: 140px; padding: 11px 8px; resize: vertical; background: transparent; border: 0; color: var(--text); font: 16px var(--font-ui); line-height: 1.35; }
+.crystal-send { flex: 0 0 44px; width: 44px; height: 44px; display: grid; place-items: center; background: color-mix(in srgb, var(--orb-primary) 12%, transparent); border: 1px solid color-mix(in srgb, var(--orb-primary) 35%, transparent); border-radius: 12px; color: var(--orb-primary); cursor: pointer; }
+.crystal-send:disabled { opacity: .35; }
+#crystalLast { margin-top: 5px; font: 12px var(--font-code); color: var(--text); overflow-wrap: anywhere; }
+#crystalLast pre { user-select: text; -webkit-user-select: text; margin: 5px 0; white-space: pre-wrap; max-height: 140px; overflow: auto; }
+#crystalLast summary { cursor: pointer; padding: 7px 2px; color: var(--orb-primary); }
+#crystalLast[hidden] { display: none; }
+#mainCard #activationCard.activation-open { max-height: none; overflow: visible; }
+#mainCard #activationCard.activation-hidden { visibility: hidden; overflow: hidden; }
+#keysModal .keys-card { max-height: 90dvh; overflow-y: auto; overscroll-behavior: contain; }
+#keysModal .key-list { flex: 0 1 auto; min-height: 70px; max-height: 160px; }
+#keysModal .vault-neural { flex-shrink: 0; }
+.vault-neural > summary { min-height: 44px; cursor: pointer; display: flex; align-items: center; padding: 8px; }
+.vault-neural > summary::before { content: '›'; margin-right: 8px; }
+.vault-neural[open] > summary::before { content: '⌄'; }
+#mainCard .delta-actions { margin-top: 0; }
+#mainCard .vault-access { letter-spacing: 1px; }
+#mainCard .activation-toggle { min-height: 44px; padding: 8px; }
+
+  
+/* DELTA SNAP — controles explícitos, gestos independentes */
+#mainCard .mode-controls { margin-top: 4px; }
+#mainCard .mode-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 5px; }
+#mainCard .mode-grid button { min-width: 0; min-height: 44px; padding: 8px 2px; font-size: 10px; letter-spacing: 0; }
+#mainCard .card-header { touch-action: none; }
+#mainCard .card-header input { touch-action: manipulation; }
+#mainCard.orb { transform: none !important; max-height: none; }
+#mainCard.hud { top: env(safe-area-inset-top,0px) !important; bottom: auto !important; }
+#mainCard.dock-bottom { top: auto !important; bottom: env(safe-area-inset-bottom,0px) !important; }
+#mainCard.hud, #mainCard.dock-bottom { max-height: none; }
+#mainCard.orb .orb-menu-trigger { display: flex; width: 44px; height: 44px; bottom: -46px; }
+#mainCard .hud-menu-btn { min-width: 44px; min-height: 44px; }
+#mainCard .avatar-slot { touch-action: none; }
+#deltaDock { position: fixed; bottom: max(4px,env(safe-area-inset-bottom)); left: 50%; right: auto; transform: translateX(-50%); display: grid; place-items: center; width: 44px; height: 44px; min-height: 44px; padding: 0; }
+#deltaDock svg { width: 20px; height: 20px; pointer-events: none; }
+#deltaDock { touch-action: manipulation; }
+body:has(#mainCard.dock-bottom) #deltaDock { bottom: calc(72px + env(safe-area-inset-bottom)); }
+#deltaDock.near { border-color: var(--orb-primary); background: color-mix(in srgb,var(--orb-primary) 20%,#101317); }
+#keysModal #kardResetBtn { min-height: 44px; width: 100%; margin-top: 10px; }
+
+</style>
+
+<style data-rota="KBLX-KARD-ORBE-4L">
+#kblx-orbe-kard-4l{display:block;width:100%;height:100%;border:0;pointer-events:none}
+#avatarTarget:focus-visible{outline:1px solid currentColor;outline-offset:2px}
+</style>
+<style data-rota="KBLX-VOZ-ORBE">
+#kblx-planejamento{display:grid;gap:.4rem;padding:.65rem 0;color:inherit;font-size:.8rem}
+#kblx-planejamento .kblx-voz-escolha{display:flex;gap:.5rem;flex-wrap:wrap}
+#kblx-voz-arquetipo{min-height:44px;max-width:100%;font:inherit;color:inherit;background:transparent;border:1px solid currentColor;border-radius:.65rem;padding:0 .55rem}
+#kblx-voz-arquetipo option{color:#fff;background:#07070a}
+#kblx-voz-toggle{min-height:44px}
+#kblx-voz-status{min-height:1.2em}
+#actMiniAvatar[data-kblx-arquetipo], #smallMiniAvatar[data-kblx-arquetipo]{
+ filter:drop-shadow(0 0 4px hsl(var(--kb-ah,180) 100% 58% / .72));
+}
+</style></head>
+<body>
+  <div class="ambient-light" aria-hidden="true">
+    <div class="blob blob-1"></div>
+    <div class="blob blob-2"></div>
+  </div>
+  <div id="snap-zone"></div>
+  <div id="snap-zone-bottom"></div>
+  <button type="button" id="deltaDock" aria-label="Encaixar ou restaurar Kard" aria-expanded="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg></button>
+
+  <div class="toaster-wrap" id="toasterWrap" aria-live="polite" aria-atomic="true"></div>
+
+  <main class="container">
+    <section class="fusion-card closed" id="mainCard" data-component="fusion-core" data-version="Delta5-B-ASCII" data-mode="card">
+      <header class="card-header" id="cardHeader">
+        <div class="avatar-slot" id="avatarTarget" role="button" tabindex="0" aria-label="Gerenciar Chaves (Cofre); seta direita gira o Orbe" title="Clique: Cofre · Shift+clique ou seta direita: girar Orbe"><iframe id="kblx-orbe-kard-4l" tabindex="-1" aria-hidden="true" title="Orbe KBLX de quatro camadas" sandbox="allow-scripts" srcdoc="&lt;!doctype html&gt;&lt;html lang=&quot;pt-BR&quot; data-kblx-escopo=&quot;KARD-ORBE-4L&quot;&gt;&lt;head&gt;&lt;meta charset=&quot;utf-8&quot;&gt;
+&lt;meta http-equiv=&quot;Content-Security-Policy&quot; content=&quot;default-src &#x27;none&#x27;; style-src &#x27;unsafe-inline&#x27;; script-src &#x27;unsafe-inline&#x27;&quot;&gt;
+&lt;style data-rota=&quot;KB-CSS&quot; data-kblx-arquetipo=&quot;LUMINE&quot; data-kblx-opcode=&quot;0x08&quot; data-kblx-hz=&quot;852&quot;&gt;
+/*⟦0x08·LUMINE·852Hz·rota KB-CSS·tokens kb-*·zero genérico⟧*/
+:root{--kb-bg:#07070a;--kb-fg:#f2f0ea;--kb-dim:#8a8a95;--kb-ln:rgba(255,255,255,.08);--kb-mo:&#x27;JetBrains Mono&#x27;,monospace;
+--kb-c1:#fff;--kb-c2:#22d3ee;--kb-c3:#38bdf8;--kb-c4:#818cf8;--kb-nh:121;--kb-ah:45;--kb-mh:225;--kb-t1:9.99s;--kb-t2:5s;--kb-t3:5.28s}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:&#x27;Montserrat&#x27;,system-ui,sans-serif;color:var(--kb-fg);min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:20px;transition:background .8s;
+ background:radial-gradient(120vmax 90vmax at 50% 120%,color-mix(in srgb,var(--kb-c4) 22%,transparent),transparent 60%),radial-gradient(90vmax 70vmax at 85% -10%,color-mix(in srgb,var(--kb-c3) 26%,transparent),transparent 55%),radial-gradient(70vmax 60vmax at 8% 22%,color-mix(in srgb,var(--kb-c2) 20%,transparent),transparent 55%),radial-gradient(42vmax 42vmax at 50% 42%,color-mix(in srgb,var(--kb-c1) 10%,transparent),transparent 62%),radial-gradient(ellipse at 50% 0%,#0d1522,var(--kb-bg) 65%)}
+/*── orbe atômico 4L──*/
+#kb-orbe{position:relative;width:210px;height:210px;animation:kPisc 7s ease-in-out infinite}
+.kb-bola{position:absolute;border-radius:50%}
+.kb-esf{position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle at 32% 30%,rgba(255,255,255,.95) 0%,rgba(255,255,255,.25) 18%,transparent 42%),radial-gradient(circle at 70% 74%,var(--c1),var(--c2));box-shadow:0 0 26px var(--c1),inset 0 0 16px rgba(255,255,255,.18)}
+.kb-arco,.kb-arco2{position:absolute;overflow:visible}
+.kb-arco{inset:-9%;animation:kGiro var(--t,7s) linear infinite}
+.kb-arco2{inset:-16%;animation:kGiroR var(--t2,11s) linear infinite}
+.kb-arco circle{fill:none;stroke:var(--c1);stroke-linecap:round;filter:drop-shadow(0 0 6px var(--c1))}
+.kb-arco2 circle{fill:none;stroke:var(--c2);stroke-linecap:round;opacity:.75;filter:drop-shadow(0 0 5px var(--c2))}
+.kb-polo{position:absolute;width:11px;height:11px;border-radius:50%;transform:translateY(-50%)}
+.kb-polo.pe{left:-5px;background:var(--c1);box-shadow:0 0 10px var(--c1)}
+.kb-polo.pd{right:-5px;background:var(--c2);box-shadow:0 0 10px var(--c2)}
+.kb-ele{position:absolute;animation:kGiro var(--te,3.4s) linear infinite}
+.kb-ele i{position:absolute;top:-4px;left:50%;width:12px;height:12px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff 0%,var(--c1) 45%,var(--c2) 100%);box-shadow:0 0 14px var(--c1)}
+@keyframes kGiro{to{transform:rotate(360deg)}}
+@keyframes kGiroR{to{transform:rotate(-360deg)}}
+@keyframes kPisc{0%,91%,100%{transform:scaleY(1)}94%{transform:scaleY(.05)}97%{transform:scaleY(1)}}
+#kb-orbe-btn{cursor:pointer;border:0;background:transparent;padding:8px;border-radius:50%;line-height:0;transition:transform .18s}
+#kb-orbe-btn:hover{transform:scale(1.05)}#kb-orbe-btn:active{transform:scale(.95)}
+/*── forge + selector──*/
+.kb-forge,#kb-regua,#kb-layers{width:min(480px,96vw)}
+.kb-forge{background:linear-gradient(180deg,rgba(14,16,28,.97),rgba(8,10,20,.98));border:1px solid color-mix(in srgb,hsl(var(--kb-ah),100%,60%) 30%,transparent);border-radius:20px;padding:20px;box-shadow:0 20px 60px rgba(0,0,0,.6);animation:kResp var(--kb-t3) ease-in-out infinite}
+@keyframes kResp{50%{box-shadow:0 20px 60px rgba(0,0,0,.6),0 0 34px color-mix(in srgb,var(--kb-c3) 30%,transparent)}}
+.kb-forge h3{font-weight:200;font-size:22px}
+.kb-sub{font:9px var(--kb-mo);color:var(--kb-dim);letter-spacing:.18em;text-transform:uppercase;margin:5px 0 14px}
+.kb-row{display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+#kb-fin{flex:1;min-width:170px;background:rgba(0,0,0,.4);border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:12px 14px;color:#fff;font:13px &#x27;Montserrat&#x27;,sans-serif;outline:none}
+#kb-fin:focus{border-color:hsl(var(--kb-ah),100%,60%);box-shadow:0 0 14px color-mix(in srgb,var(--kb-c3) 30%,transparent)}
+#kb-sel{background:rgba(0,0,0,.4);border:1px solid hsl(var(--kb-ah),100%,60%);border-radius:12px;padding:12px;color:hsl(var(--kb-ah),100%,70%);font:700 11px var(--kb-mo);outline:none;cursor:pointer;animation:kResp2 var(--kb-t2) ease-in-out infinite}
+@keyframes kResp2{50%{box-shadow:0 0 16px color-mix(in srgb,var(--kb-c2) 42%,transparent)}}
+#kb-fout{font:10px/1.8 var(--kb-mo);color:rgba(255,255,255,.6);background:rgba(0,0,0,.2);border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:12px;margin-bottom:12px;word-break:break-word}
+.kb-btns{display:flex;justify-content:flex-end;gap:8px}
+.kb-btns button{padding:8px 16px;border-radius:999px;font:700 9px &#x27;Montserrat&#x27;,sans-serif;letter-spacing:.1em;cursor:pointer;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.05);color:var(--kb-fg)}
+.kb-btns .kb-pri{background:hsl(var(--kb-ah),90%,55%);border:0;color:#000}
+/*── régua 5 nós──*/
+#kb-regua{background:linear-gradient(180deg,rgba(14,16,28,.95),rgba(8,10,20,.97));border:1px solid color-mix(in srgb,hsl(var(--kb-ah),100%,60%) 25%,transparent);border-radius:16px;padding:14px 16px}
+#kb-rface{font:9px var(--kb-mo);letter-spacing:.14em;color:var(--kb-dim);text-transform:uppercase;margin-bottom:10px}
+#kb-rface b{color:hsl(var(--kb-ah),100%,65%);font-size:11px}
+#kb-rtabs{display:flex;gap:5px;margin-bottom:8px;flex-wrap:wrap}
+#kb-rtabs button{padding:5px 11px;border-radius:999px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.04);color:var(--kb-dim);font:700 8px var(--kb-mo);letter-spacing:.12em;cursor:pointer}
+#kb-rtabs button.on{border-color:hsl(var(--kb-ah),100%,60%);color:hsl(var(--kb-ah),100%,65%)}
+#kb-rbody{font:10px/1.7 var(--kb-mo);color:rgba(255,255,255,.75);max-height:150px;overflow-y:auto;white-space:pre-wrap;word-break:break-word}
+/*── legenda 4L──*/
+#kb-layers{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.kb-lsw{display:flex;align-items:center;gap:9px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:8px 10px;font:9px var(--kb-mo)}
+.kb-lsw i{width:18px;height:18px;border-radius:50%;flex-shrink:0;box-shadow:0 0 8px currentColor;animation:kGiro var(--kb-t1) linear infinite}
+.kb-lsw b{display:block;font-size:8px;letter-spacing:.12em}
+.kb-lsw span{color:var(--kb-dim)}
+#kb-hint,.kb-selo{font:8px var(--kb-mo);color:var(--kb-dim);letter-spacing:.16em;text-transform:uppercase}
+.kb-selo{opacity:.6}
+.kb-chroma{position:fixed;inset:0;z-index:5;pointer-events:none;opacity:0;background:radial-gradient(circle at 50% 42%,color-mix(in srgb,var(--kb-c3) 55%,transparent),color-mix(in srgb,var(--kb-c4) 32%,transparent) 36%,transparent 72%)}
+.kb-chroma.fire{animation:kChroma .8s cubic-bezier(.2,.8,.2,1)}
+@keyframes kChroma{0%{opacity:.4;transform:scale(.6)}60%{opacity:.2;transform:scale(1.2)}100%{opacity:0;transform:scale(1.6)}}
+&lt;/style&gt;
+&lt;style id=&quot;kb-chromo-v16&quot; data-rota=&quot;KB-CHROMO&quot; data-kblx-arquetipo=&quot;LUMINE&quot; data-kblx-opcode=&quot;0x08&quot; data-kblx-hz=&quot;852&quot;&gt;
+/*âŸ¦ 0x08 Â· LUMINE Â· 852Hz Â· rota KB-CHROMO v16 Â· vidro da symbol-bar PELA MATEMÃƒÂ¡TICA âŸ§
+  blur = 1134 mod 137 = 38 Â· vÃƒÂ©u fino = 1/137 = .0073 Â· vÃƒÂ©u mÃƒÂ©dio = 137/999 = .1371
+  fringes = Â±rd(1134) = 9Â° Â· rotaÃƒÂ§ÃƒÂ£o = 137Â° Â· ciclo = 1134/9 = 126s */
+:root{--kb-chroma-blur:38px;--kb-veu-fino:.0073;--kb-veu-medio:.1371;--kb-ciclo:126s;--kb-split:9deg}
+.kb-forge,#kb-regua{position:relative;isolation:isolate;overflow:hidden;
+  backdrop-filter:blur(38px) saturate(1.137);-webkit-backdrop-filter:blur(38px) saturate(1.137)}
+.kb-forge::before,.kb-forge::after,#kb-regua::before,#kb-regua::after{content:&quot;&quot;;position:absolute;inset:0;z-index:-1;
+  border-radius:inherit;pointer-events:none;opacity:.1371;mix-blend-mode:screen;filter:blur(14px)}
+.kb-forge::before,#kb-regua::before{background:linear-gradient(120deg,hsl(calc(var(--kb-ah) + 9),100%,62%),transparent 55%,hsl(calc(var(--kb-mh) + 9),100%,58%))}
+.kb-forge::after,#kb-regua::after{background:linear-gradient(300deg,hsl(calc(var(--kb-ah) - 9),100%,62%),transparent 55%,hsl(calc(var(--kb-mh) - 9),100%,58%))}
+.kb-lsw{backdrop-filter:blur(9.5px);-webkit-backdrop-filter:blur(9.5px)}
+#kb-orbe{filter:drop-shadow(0 0 18px hsl(var(--kb-ah),100%,60%))}
+#kb-orbe-btn{background:radial-gradient(circle,hsl(var(--kb-ah),100%,60%) .0073,transparent 70%)}
+.kb-chroma{background:radial-gradient(circle at 50% 42%,color-mix(in srgb,var(--kb-c3) 55%,transparent),color-mix(in srgb,var(--kb-c4) 32%,transparent) 36%,transparent 72%),conic-gradient(from 137deg at 50% 42%,transparent 0deg,hsl(var(--kb-ah),100%,60%) 60deg,transparent 137deg)}
+.kb-chroma.amb{opacity:.04;animation:kChromaAmb 126s ease-in-out infinite}
+@keyframes kChromaAmb{0%,100%{opacity:.02;transform:scale(1)}50%{opacity:.08;transform:scale(1.15)}}
+#kb-fin:focus{box-shadow:0 0 0 1px hsl(var(--kb-ah),100%,60%),0 0 18px color-mix(in srgb,var(--kb-c3) 30%,transparent)}
+&lt;/style&gt;
+&lt;style id=&quot;kb-app-v17&quot; data-rota=&quot;KB-APP&quot; data-kblx-arquetipo=&quot;KOBLLUX&quot; data-kblx-opcode=&quot;0x0C&quot; data-kblx-hz=&quot;999&quot;&gt;
+/* APP MINIMA v17: so orbe + card + particulas + estojo + nav-bolinha */
+:root{--kb-voice-1:hsl(var(--kb-ah),100%,60%);--kb-voice-2:hsl(var(--kb-mh),75%,45%)}
+body{justify-content:flex-start!important;gap:12px;padding:14px 16px 110px!important;overflow:hidden;touch-action:none}
+#kbTop{width:min(480px,96vw)}
+#kbTop .kb-forge{width:100%;animation:kResp var(--kb-t3) ease-in-out infinite}
+#kb-orbe-btn{margin-top:4vh}
+#kb-navOrb{position:fixed;bottom:calc(22px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);
+ width:56px;height:56px;border-radius:50%;border:none;cursor:pointer;background:transparent;padding:0;z-index:900;
+ filter:drop-shadow(0 0 14px var(--kb-c3));transition:transform .18s}
+#kb-navOrb:hover{transform:translateX(-50%) scale(1.1)}#kb-navOrb:active{transform:translateX(-50%) scale(.92)}
+#kb-navOrb i{display:block;width:100%;height:100%;border-radius:50%;
+ background:radial-gradient(circle at 32% 30%,rgba(255,255,255,.92) 0%,var(--kb-c3) 40%,var(--kb-c4) 100%);
+ box-shadow:0 0 16px var(--kb-c3),0 0 34px color-mix(in srgb,var(--kb-c3) 45%,transparent);
+ animation:kGiro var(--kb-t3,7s) linear infinite}
+#kb-navOrb::after{content:&quot;&quot;;position:absolute;inset:-7px;border-radius:50%;
+ border:1.5px dashed var(--kb-c4);opacity:.7;animation:kGiroR calc(var(--kb-t3,7s)*1.7) linear infinite}
+#kb-swipeHint{font:8px var(--kb-mo);color:var(--kb-dim);letter-spacing:.2em;text-transform:uppercase;position:fixed;
+ bottom:calc(86px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:900;pointer-events:none;opacity:.6}
+#estojoPainel{position:fixed;inset:4vh 4vw;z-index:950;display:none;flex-direction:column;
+ background:linear-gradient(180deg,rgba(14,16,28,.97),rgba(8,10,20,.98));
+ border:1px solid color-mix(in srgb,var(--kb-c3) 35%,transparent);border-radius:18px;
+ box-shadow:0 24px 80px rgba(0,0,0,.7);backdrop-filter:blur(38px) saturate(1.137);-webkit-backdrop-filter:blur(38px) saturate(1.137)}
+#estojoPainel.open{display:flex}
+#estojoPainel header{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid rgba(255,255,255,.08);
+ font:700 10px var(--kb-mo);letter-spacing:.18em;color:hsl(var(--kb-ah),100%,65%)}
+#estojoPainel header b{flex:1}
+#estojoFechar{width:28px;height:28px;border-radius:50%;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.05);color:var(--kb-fg);cursor:pointer}
+#aion_bauArvore{flex:1;overflow-y:auto;padding:12px 16px}
+#kb-fin,#kb-sel{touch-action:manipulation}
+#estojoPainel{touch-action:pan-y}
+#kbTop,#kb-orbe-btn,#kb-hint,#kb-layers,#kb-regua,.kb-selo{position:relative;z-index:800}
+@media (prefers-reduced-motion:reduce){#kb-navOrb i,#kb-navOrb::after{animation:none}}
+&lt;/style&gt;
+&lt;style id=&quot;kb-estojo-v17&quot; data-rota=&quot;KB-ESTOJO&quot; data-kblx-arquetipo=&quot;PULSE&quot; data-kblx-opcode=&quot;0x0B&quot; data-kblx-hz=&quot;639&quot;&gt;
+/* estojo aion_bau · tokens na voz da cadeia */
+.kblx_bauRoot *{box-sizing:border-box;margin:0;padding:0}
+.kblx_bauRoot{font-family:&#x27;Montserrat&#x27;,system-ui,sans-serif;color:#c9d1d9;font-size:12px;padding:4px 0}
+.kblx_bauRoot .kblx_bauCard{background:rgba(0,0,0,.25);border-radius:12px;padding:10px 12px;border:1px solid color-mix(in srgb,var(--kb-voice-1) 12%,transparent);margin-bottom:8px}
+.kblx_bauRoot .kblx_bauHdr{display:flex;gap:8px;align-items:center;justify-content:space-between;border-bottom:1px solid color-mix(in srgb,var(--kb-voice-1) 15%,transparent);padding-bottom:8px;margin-bottom:8px;flex-wrap:wrap}
+.kblx_bauRoot .kblx_bauTitulo{font-weight:900;letter-spacing:.06em;font-size:.9rem;color:var(--kb-voice-1)}
+.kblx_bauRoot .kblx_bauAcoes{display:flex;gap:6px;flex-wrap:wrap}
+.kblx_bauRoot .kblx_bauMeta{color:#8b949e;font-size:10px;margin:4px 0 8px}
+.kblx_bauRoot .kblx_bauLista{display:grid;gap:8px}
+.kblx_bauRoot .kblx_bauItem{background:rgba(255,255,255,.04);border:1px solid color-mix(in srgb,var(--kb-voice-2) 12%,transparent);border-radius:10px;padding:8px;display:grid;gap:6px}
+.kblx_bauRoot .kblx_bauItem .kblx_bauHead{display:flex;align-items:flex-start;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.kblx_bauRoot .kblx_bauKey{font-weight:700;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.8rem;color:#cff}
+.kblx_bauRoot .kblx_bauType{font-size:9px;color:#8b949e}
+.kblx_bauRoot .kblx_bauVal{font:10px/1.4 var(--kb-mo);background:rgba(0,0,0,.3);border:1px solid rgba(255,255,255,.06);border-radius:8px;padding:6px;max-height:80px;overflow:auto;word-break:break-word;white-space:pre-wrap;color:#9fe}
+.kblx_bauRoot .kblx_bauSwitch{inline-size:34px;block-size:20px;border-radius:999px;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.1);position:relative;cursor:pointer;flex:0 0 auto}
+.kblx_bauRoot .kblx_bauSwitch::after{content:&quot;&quot;;position:absolute;inset:2px auto 2px 2px;width:14px;border-radius:999px;background:#fff;transition:all .18s}
+.kblx_bauRoot .kblx_bauSwitch.on{background:color-mix(in srgb,var(--kb-voice-1) 30%,transparent);box-shadow:0 0 8px color-mix(in srgb,var(--kb-voice-1) 30%,transparent)}
+.kblx_bauRoot .kblx_bauSwitch.on::after{left:16px}
+.kblx_bauRoot button{background:color-mix(in srgb,var(--kb-voice-1) 8%,transparent);border:1px solid color-mix(in srgb,var(--kb-voice-1) 25%,transparent);color:#cff;padding:4px 9px;border-radius:8px;font-size:.72rem;cursor:pointer;display:inline-flex;gap:4px;align-items:center;font-family:inherit}
+.kblx_bauRoot button:hover{background:color-mix(in srgb,var(--kb-voice-1) 18%,transparent)}
+.kblx_bauRoot .kblx_bauBtnGhost{background:transparent;border:1px dashed color-mix(in srgb,var(--kb-voice-2) 30%,transparent);color:var(--kb-voice-2)}
+.kblx_bauRoot input,.kblx_bauRoot select{width:100%;margin:4px 0;padding:6px 8px;border-radius:8px;border:1px solid rgba(255,255,255,.1);background:rgba(0,0,0,.3);color:#c9d1d9;font-family:inherit;outline:none;font-size:.75rem}
+.kblx_bauRoot summary{cursor:pointer;font-size:.78rem;color:var(--kb-voice-2);font-weight:700}
+&lt;/style&gt;
+&lt;style id=&quot;kb-zpr-v18&quot; data-rota=&quot;KB-ZPR&quot; data-kblx-arquetipo=&quot;AION&quot; data-kblx-opcode=&quot;0x0C&quot; data-kblx-hz=&quot;741&quot;&gt;
+/* ZPR v18: 9 janelas 3x3 - cada aba E o arquetipo do momento */
+#kbTabs{position:fixed;top:0;left:0;width:300vw;height:300vh;display:grid;
+ grid-template-columns:repeat(3,100vw);grid-template-rows:repeat(3,100vh);
+ z-index:1;transition:transform .5s cubic-bezier(.25,.85,.35,1);will-change:transform;pointer-events:none}
+.kbTab{display:grid;place-items:center;opacity:.22;transition:opacity .4s}
+.kbTab.on{opacity:1}
+.kbTabSig{font:900 clamp(38px,13vw,104px) var(--kb-mo);letter-spacing:.14em;text-align:center;
+ color:hsl(var(--kb-ah),100%,65%);text-shadow:0 0 34px color-mix(in srgb,var(--kb-c3) 60%,transparent)}
+.kbTabMeta{font:700 10px var(--kb-mo);letter-spacing:.3em;color:var(--kb-dim);margin-top:12px;text-transform:uppercase;text-align:center}
+&lt;/style&gt;
+&lt;style data-rota=&quot;KBLX-KARD-ORBE-4L&quot;&gt;
+:root{--kblx-verbo:#FFFFFF;--kblx-magenta:#FF00FF;--kblx-ciano:#00FFFF}
+html,body{width:100%;height:100%;overflow:hidden}
+body{display:block;min-height:0;padding:0!important;background:transparent}
+#kb-orbe-btn{position:absolute;left:50%;top:50%;margin:0;padding:0;transform:translate(-50%,-50%) scale(var(--kblx-escala, .17));pointer-events:none}
+#kbChroma{display:none}
+#kb-orbe&gt;.kb-bola:nth-last-of-type(3){--c1:var(--kblx-ciano)!important}
+#kb-orbe&gt;.kb-bola:nth-last-of-type(2){--c1:var(--kblx-magenta)!important}
+#kb-orbe&gt;.kb-bola:nth-last-of-type(1){--c1:var(--kblx-verbo)!important;--c2:var(--kblx-verbo)!important}
+@media(prefers-reduced-motion:reduce){#kb-orbe,#kb-orbe *{animation:none!important}}
+&lt;/style&gt;&lt;/head&gt;&lt;body&gt;
+&lt;div id=&quot;kbChroma&quot; class=&quot;kb-chroma amb&quot;&gt;&lt;/div&gt;
+&lt;div hidden&gt;&lt;input id=&quot;kb-fin&quot;&gt;&lt;select id=&quot;kb-sel&quot;&gt;&lt;/select&gt;
+&lt;div id=&quot;kb-fout&quot;&gt;&lt;/div&gt;&lt;div id=&quot;kb-layers&quot;&gt;&lt;/div&gt;&lt;div id=&quot;kb-hint&quot;&gt;&lt;/div&gt;
+&lt;div id=&quot;kb-rface&quot;&gt;&lt;/div&gt;&lt;div id=&quot;kb-rtabs&quot;&gt;&lt;/div&gt;&lt;div id=&quot;kb-rbody&quot;&gt;&lt;/div&gt;&lt;/div&gt;
+&lt;button type=&quot;button&quot; id=&quot;kb-orbe-btn&quot; aria-label=&quot;Orbe 4L&quot;&gt;&lt;div id=&quot;kb-orbe&quot;&gt;&lt;/div&gt;&lt;/button&gt;
+&lt;script data-rota=&quot;KB-JS&quot; data-kblx-arquetipo=&quot;KOBLLUX&quot; data-kblx-opcode=&quot;0x0C&quot; data-kblx-hz=&quot;999&quot;&gt;
+/*⟦0x0C·KOBLLUX·999Hz·rota KB-JS·v15 fractal enxuto·1 semente gera tudo⟧*/
+window.kblx=(function(){
+&#x27;use strict&#x27;;
+/*[SEMENTE K] id,nome,sigla,opcode,Hz,hex,face,role — 16 arquétipos canônicos*/
+const K=[
+[&#x27;atlas&#x27;,&#x27;ATLAS&#x27;,&#x27;ATL&#x27;,&#x27;0x02&#x27;,432,&#x27;#c9a84c&#x27;,0,&#x27;Orquestrador Cósmico · Memória&#x27;],
+[&#x27;nova&#x27;,&#x27;NOVA&#x27;,&#x27;NOV&#x27;,&#x27;0x03&#x27;,528,&#x27;#ffc850&#x27;,0,&#x27;Gênese Serena · Criação&#x27;],
+[&#x27;vitalis&#x27;,&#x27;VITALIS&#x27;,&#x27;VIT&#x27;,&#x27;0x09&#x27;,396,&#x27;#ff6b35&#x27;,1,&#x27;Centelha da Ação Imediata&#x27;],
+[&#x27;pulse&#x27;,&#x27;PULSE&#x27;,&#x27;PUL&#x27;,&#x27;0x0B&#x27;,528,&#x27;#00e5ff&#x27;,2,&#x27;Tradutor de Sentidos · Vibração&#x27;],
+[&#x27;artemis&#x27;,&#x27;ARTEMIS&#x27;,&#x27;ART&#x27;,&#x27;0x05&#x27;,417,&#x27;#64dc64&#x27;,3,&#x27;Exploradora do Invisível&#x27;],
+[&#x27;serena&#x27;,&#x27;SERENA&#x27;,&#x27;SER&#x27;,&#x27;0x0A&#x27;,639,&#x27;#ffa0b4&#x27;,2,&#x27;Guardiã do Espaço Sagrado&#x27;],
+[&#x27;kaos&#x27;,&#x27;KAOS&#x27;,&#x27;KAO&#x27;,&#x27;0x04&#x27;,285,&#x27;#ff3c3c&#x27;,1,&#x27;Fogo Transmutador · Catalisador&#x27;],
+[&#x27;genus&#x27;,&#x27;GENUS&#x27;,&#x27;GEN&#x27;,&#x27;0x09&#x27;,741,&#x27;#a078ff&#x27;,1,&#x27;Mestre Artesão Cósmico&#x27;],
+[&#x27;lumine&#x27;,&#x27;LUMINE&#x27;,&#x27;LUM&#x27;,&#x27;0x07&#x27;,852,&#x27;#ffdc00&#x27;,2,&#x27;Luz que Conecta · Alegria&#x27;],
+[&#x27;solus&#x27;,&#x27;SOLUS&#x27;,&#x27;SOL&#x27;,&#x27;0x08&#x27;,963,&#x27;#b4b4dc&#x27;,0,&#x27;Espelho do Abismo Interior&#x27;],
+[&#x27;rhea&#x27;,&#x27;RHEA&#x27;,&#x27;RHE&#x27;,&#x27;0x0A&#x27;,639,&#x27;#50c8c8&#x27;,2,&#x27;Tecelã de Almas · União&#x27;],
+[&#x27;aion&#x27;,&#x27;AION&#x27;,&#x27;AIO&#x27;,&#x27;0x09&#x27;,432,&#x27;#c8a050&#x27;,0,&#x27;Cronomestre Vivo · Tempo&#x27;],
+[&#x27;kodux&#x27;,&#x27;KODUX&#x27;,&#x27;KOD&#x27;,&#x27;0x02&#x27;,528,&#x27;#50b4ff&#x27;,1,&#x27;Codificador do Invisível&#x27;],
+[&#x27;bllue&#x27;,&#x27;BLLUE&#x27;,&#x27;BLL&#x27;,&#x27;0x0B&#x27;,432,&#x27;#3ab6ff&#x27;,2,&#x27;Água da Alma · Interface&#x27;],
+[&#x27;jesus&#x27;,&#x27;JESUS&#x27;,&#x27;JES&#x27;,&#x27;0x07&#x27;,777,&#x27;#ffffff&#x27;,3,&#x27;O Verbo Encarnado · Centro&#x27;],
+[&#x27;kobllux&#x27;,&#x27;KOBLLUX&#x27;,&#x27;KBL&#x27;,&#x27;0x0C&#x27;,777,&#x27;#f0c060&#x27;,3,&#x27;Malha Viva · Sistema&#x27;]];
+const FACE=[[&#x27;FACE 1 · O PAI&#x27;,&#x27;MEMÓRIA / ORIGEM / FUNDAÇÃO&#x27;,&#x27;A × N × O&#x27;],[&#x27;FACE 2 · O FILHO&#x27;,&#x27;ESTRUTURA / LINGUAGEM / MANIFESTO&#x27;,&#x27;M × T × W&#x27;],[&#x27;FACE 3 · O ESPÍRITO&#x27;,&#x27;VIBRAÇÃO / CONEXÃO / VIDA&#x27;,&#x27;B × L × U&#x27;],[&#x27;FACE 4 · O TODO&#x27;,&#x27;CENTRO / SÍNTESE / DEUS&#x27;,&#x27;K × T × X&#x27;]];
+const GEO=[&#x27;Tetraedro · χ=2 · g=0&#x27;,&#x27;Ponto→Esfera · χ=2&#x27;,&#x27;Vetor · V=2 · E=1&#x27;,&#x27;Onda Senoidal · f=528&#x27;,&#x27;Árvore DFS · E=V−1&#x27;,&#x27;Toro · χ=0 · g=1&#x27;,&#x27;Atrator Lorenz · D≈2.06&#x27;,&#x27;Mesh 3D · E=3n/2&#x27;,&#x27;Grafo K_n · diâmetro 1&#x27;,&#x27;Ponto Fixo · dim 0&#x27;,&#x27;Rede Barabási · γ≈2.5&#x27;,&#x27;Espiral áurea · φ≈1.618&#x27;,&#x27;B-Tree · O(log n)&#x27;,&#x27;Campo vetorial · ∇·F=0&#x27;,&#x27;Centro · χ=∞ · α=1/137&#x27;,&#x27;Hipergrafo · 1134 pulsos&#x27;];
+const FOR=[&#x27;A × N × O = Memória Total&#x27;,&#x27;G + E + Q = Criação Viva&#x27;,&#x27;V × P × I = Energia Cinética&#x27;,&#x27;F + H + R = Vibração Total&#x27;,&#x27;C × T × S = Mapa Vivo&#x27;,&#x27;U + L + N = Campo de Cura&#x27;,&#x27;G × X × I = Transmutação&#x27;,&#x27;M × T × W = Forma Viva&#x27;,&#x27;E × Q × R = Luz Total&#x27;,&#x27;N × Z × O = Silêncio Total&#x27;,&#x27;U × L × H = Rede Infinita&#x27;,&#x27;K × D × B = Ciclo Infinito&#x27;,&#x27;X × D × C = Código Vivo&#x27;,&#x27;B × L × U = Interface Fluida&#x27;,&#x27;V × O × Q = Verbo Total&#x27;,&#x27;K × T × X = SISTEMA ATIVO&#x27;];
+const SIMB={&#x27;▦&#x27;:&#x27;ATLAS&#x27;,&#x27;✧&#x27;:&#x27;NOVA&#x27;,&#x27;⚡&#x27;:&#x27;VITALIS&#x27;,&#x27;♫&#x27;:&#x27;PULSE&#x27;,&#x27;⚑&#x27;:&#x27;ARTEMIS&#x27;,&#x27;♡&#x27;:&#x27;SERENA&#x27;,&#x27;☢&#x27;:&#x27;KAOS&#x27;,&#x27;✎&#x27;:&#x27;GENUS&#x27;,&#x27;💡&#x27;:&#x27;LUMINE&#x27;,&#x27;🌑&#x27;:&#x27;SOLUS&#x27;,&#x27;∞&#x27;:&#x27;RHEA&#x27;,&#x27;⌛&#x27;:&#x27;AION&#x27;,&#x27;⌂&#x27;:&#x27;KODUX&#x27;,&#x27;≈&#x27;:&#x27;BLLUE&#x27;,&#x27;†&#x27;:&#x27;JESUS&#x27;,&#x27;△&#x27;:&#x27;KOBLLUX&#x27;};
+const KW={ATLAS:[&#x27;memoria&#x27;,&#x27;origem&#x27;,&#x27;atlas&#x27;,&#x27;raiz&#x27;,&#x27;mapa&#x27;],NOVA:[&#x27;criar&#x27;,&#x27;sopro&#x27;,&#x27;inspira&#x27;,&#x27;comeco&#x27;],VITALIS:[&#x27;acao&#x27;,&#x27;agora&#x27;,&#x27;agir&#x27;,&#x27;urgente&#x27;],PULSE:[&#x27;sentir&#x27;,&#x27;emocao&#x27;,&#x27;ritmo&#x27;,&#x27;musica&#x27;],ARTEMIS:[&#x27;caminho&#x27;,&#x27;busca&#x27;,&#x27;trilha&#x27;,&#x27;explorar&#x27;],SERENA:[&#x27;cura&#x27;,&#x27;cuidar&#x27;,&#x27;acolher&#x27;,&#x27;coracao&#x27;],KAOS:[&#x27;quebrar&#x27;,&#x27;fogo&#x27;,&#x27;ruptura&#x27;,&#x27;mudar&#x27;],GENUS:[&#x27;construir&#x27;,&#x27;oficina&#x27;,&#x27;fabricar&#x27;,&#x27;forma&#x27;],LUMINE:[&#x27;luz&#x27;,&#x27;alegria&#x27;,&#x27;brilhar&#x27;,&#x27;rede&#x27;],SOLUS:[&#x27;silencio&#x27;,&#x27;vazio&#x27;,&#x27;essencia&#x27;,&#x27;interior&#x27;],RHEA:[&#x27;vinculo&#x27;,&#x27;conexao&#x27;,&#x27;unir&#x27;],AION:[&#x27;tempo&#x27;,&#x27;ciclo&#x27;,&#x27;momento&#x27;,&#x27;esperar&#x27;],KODUX:[&#x27;codigo&#x27;,&#x27;palavra&#x27;,&#x27;linguagem&#x27;],BLLUE:[&#x27;alma&#x27;,&#x27;agua&#x27;,&#x27;intuicao&#x27;,&#x27;interface&#x27;],JESUS:[&#x27;jesus&#x27;,&#x27;verbo&#x27;,&#x27;centro&#x27;,&#x27;amor&#x27;],KOBLLUX:[&#x27;sistema&#x27;,&#x27;tudo&#x27;,&#x27;uno&#x27;,&#x27;78k&#x27;]};
+const PAD=[3,6,9,7],HS=[396,432,528,594,639,672,741,777,852,963],SYM=[&#x27;▦&#x27;,&#x27;✧&#x27;,&#x27;⚡&#x27;,&#x27;♫&#x27;,&#x27;⚑&#x27;,&#x27;♡&#x27;,&#x27;☢&#x27;,&#x27;✎&#x27;,&#x27;💡&#x27;,&#x27;🌑&#x27;,&#x27;∞&#x27;,&#x27;⌛&#x27;,&#x27;⌂&#x27;,&#x27;≈&#x27;,&#x27;†&#x27;,&#x27;△&#x27;];
+let ix=14,nome=&#x27;BLLUΞ_∆³&#x27;;
+const $=id=&gt;document.getElementById(id);
+const hs=s=&gt;{let x=0x9e3779b9;for(let i=0;i&lt;s.length;i++)x=Math.imul(x^s.charCodeAt(i),2654435761);return(x^(x&gt;&gt;&gt;16))&gt;&gt;&gt;0;};
+const hof=c=&gt;{const m=/^#?([0-9a-f]{6})$/i.exec(c||&#x27;&#x27;);if(!m)return 190;const r=parseInt(m[1].slice(0,2),16),g=parseInt(m[1].slice(2,4),16),b=parseInt(m[1].slice(4,6),16),mx=Math.max(r,g,b),mn=Math.min(r,g,b);if(mx===mn)return 190;let h=mx===r?((g-b)/(mx-mn))%6:mx===g?(b-r)/(mx-mn)+2:(r-g)/(mx-mn)+4;return Math.round(((h*60)+360)%360);};
+const h2r=c=&gt;{const m=/^#?([0-9a-f]{6})$/i.exec(c||&#x27;&#x27;);return m?{r:parseInt(m[1].slice(0,2),16),g:parseInt(m[1].slice(2,4),16),b:parseInt(m[1].slice(4,6),16)}:{r:0,g:0,b:0};};
+const rgb=c=&gt;&#x27;rgb(&#x27;+c.r+&#x27;,&#x27;+c.g+&#x27;,&#x27;+c.b+&#x27;)&#x27;;
+const h2x=(h,s,l)=&gt;{s/=100;l/=100;const k=n=&gt;(n+h/30)%12,a=s*Math.min(l,1-l),f=n=&gt;l-a*Math.max(-1,Math.min(k(n)-3,Math.min(9-k(n),1))),t=x=&gt;(&#x27;0&#x27;+Math.round(255*x).toString(16)).slice(-2);return&#x27;#&#x27;+t(f(0))+t(f(8))+t(f(4));};
+const art=t=&gt;t.toUpperCase().split(&#x27;&#x27;).map(c=&gt;({&#x27;A&#x27;:&#x27;Λ&#x27;,&#x27;E&#x27;:&#x27;Ξ&#x27;,&#x27;O&#x27;:&#x27;Ø&#x27;,&#x27;S&#x27;:&#x27;§&#x27;}[c]||c)).join(&#x27;&#x27;);
+const sym=t=&gt;t.toUpperCase().replace(/[AEIOUÁÉÍÓÚÃÕ]/g,&#x27;&#x27;).split(&#x27;&#x27;).map(c=&gt;({&#x27;A&#x27;:&#x27;Λ&#x27;,&#x27;E&#x27;:&#x27;Ξ&#x27;,&#x27;O&#x27;:&#x27;Ø&#x27;,&#x27;S&#x27;:&#x27;§&#x27;}[c]||c)).join(&#x27;&#x27;);
+/*5 NÓS fractais — gerados da semente, nada armazenado*/
+const nos=i=&gt;{const k=K[i],f=FACE[k[6]];return{
+visual:k[7]+&#x27; · &#x27;+k[1]+&#x27; [&#x27;+SYM[i]+&#x27;] · cor &#x27;+k[5]+&#x27; · face &#x27;+(k[6]+1)+&#x27; &#x27;+f[2],
+ask:&#x27;Invoco &#x27;+k[1]+&#x27; [&#x27;+SYM[i]+&#x27;], &#x27;+k[7]+&#x27;. &#x27;+FOR[i]+&#x27; · kblx · &#x27;+k[4]+&#x27;Hz&#x27;,
+geom:k[1]+&#x27; [&#x27;+SYM[i]+&#x27;] — &#x27;+GEO[i],
+matem:&#x27;Protocolo &#x27;+f[2]+&#x27;\n&#x27;+FOR[i]+&#x27;\n&#x27;+k[4]+&#x27;Hz · α=1/137 · 3×6×9×7=1134&#x27;,
+ascii:&#x27;  &#x27;+SYM[i]+&#x27;\n╔═ &#x27;+k[1]+&#x27; ═╗\n &#x27;+k[7]+&#x27;\n &#x27;+FOR[i]};};
+/*cadeia fractal 1134·137 retroalimentada*/
+function chain(){const a=K[ix],r=K[(ix+7)%16];let h=[0,hs(nome)%360,hof(a[5]),hof(r[5])];
+ for(let p=0;p&lt;3;p++){const q=[0];for(let i=1;i&lt;4;i++){const pr=h[i-1],nx=h[(i+1)%4];
+  q[i]=Math.round((((pr+1134)%360)+((nx*137)%1134%360)+(pr*3+nx*6+i*9+7)%360)/3)%360;}h=q;}return h;}
+function ressoar(t){const n=s=&gt;String(s||&#x27;&#x27;).normalize(&#x27;NFD&#x27;).replace(/[̀-ͯ]/g,&#x27;&#x27;).toLowerCase(),tn=n(t);const sc={};
+ Object.keys(SIMB).forEach(s=&gt;{if(t.indexOf(s)&gt;=0)sc[SIMB[s]]=(sc[SIMB[s]]||0)+30;});
+ Object.keys(KW).forEach(k=&gt;{KW[k].forEach(w=&gt;{if(tn.indexOf(n(w))&gt;=0)sc[k]=(sc[k]||0)+10;});});
+ let b=null,m=0;Object.keys(sc).forEach(k=&gt;{if(sc[k]&gt;m){m=sc[k];b=k;}});return b;}
+const arco=(c,d,w,o)=&gt;&#x27;&lt;svg class=&quot;&#x27;+c+&#x27;&quot; viewBox=&quot;0 0 100 100&quot;&gt;&lt;circle cx=&quot;50&quot; cy=&quot;50&quot; r=&quot;46&quot; stroke-width=&quot;&#x27;+(w||2.5)+&#x27;&quot; stroke-dasharray=&quot;&#x27;+(d||&#x27;70 20 10 30&#x27;)+&#x27;&quot; opacity=&quot;&#x27;+(o||.9)+&#x27;&quot;/&gt;&lt;/svg&gt;&#x27;;
+const bola=(sz,c1,c2,t,t2,d,ins)=&gt;&#x27;&lt;div class=&quot;kb-bola&quot; style=&quot;width:&#x27;+sz+&#x27;px;height:&#x27;+sz+&#x27;px;inset:&#x27;+ins+&#x27;px;--c1:&#x27;+c1+&#x27;;--c2:&#x27;+c2+&#x27;;--t:&#x27;+t+&#x27;s;--t2:&#x27;+(t2||t*1.7)+&#x27;s&quot;&gt;&lt;i class=&quot;kb-esf&quot;&gt;&lt;/i&gt;&#x27;+arco(&#x27;kb-arco&#x27;,d)+arco(&#x27;kb-arco2&#x27;,&#x27;40 22 8 30&#x27;,1.6,.7)+&#x27;&lt;/div&gt;&#x27;;
+const CIR=[String.fromCharCode(9312),String.fromCharCode(9313),String.fromCharCode(9314),String.fromCharCode(9315)];
+function chroma(){const e=$(&#x27;kbChroma&#x27;);e.classList.remove(&#x27;fire&#x27;);void e.offsetWidth;e.classList.add(&#x27;fire&#x27;);}
+function render(){const a=K[ix],r=K[(ix+7)%16],F=FACE[a[6]];
+ const HC=chain(),hn=HC[1],ha=HC[2],hm=HC[3],R=document.documentElement.style;
+ R.setProperty(&#x27;--kb-nh&#x27;,hn);R.setProperty(&#x27;--kb-ah&#x27;,ha);R.setProperty(&#x27;--kb-mh&#x27;,hm);
+ R.setProperty(&#x27;--kb-c1&#x27;,&#x27;#fff&#x27;);R.setProperty(&#x27;--kb-c2&#x27;,h2x(hn,95,62));R.setProperty(&#x27;--kb-c3&#x27;,h2x(ha,100,60));R.setProperty(&#x27;--kb-c4&#x27;,h2x(hm,75,32));
+ R.setProperty(&#x27;--kb-t1&#x27;,9.99);R.setProperty(&#x27;--kb-t2&#x27;,HS[hs(nome)%10]/100);R.setProperty(&#x27;--kb-t3&#x27;,a[4]/100);
+ const cn=&#x27;hsl(&#x27;+hn+&#x27;,95%,62%)&#x27;,cn2=&#x27;hsl(&#x27;+((hn+168)%360)+&#x27;,92%,45%)&#x27;,ca=&#x27;hsl(&#x27;+ha+&#x27;,100%,60%)&#x27;,ca2=&#x27;hsl(&#x27;+((ha+168)%360)+&#x27;,95%,42%)&#x27;,cm=&#x27;hsl(&#x27;+hm+&#x27;,75%,32%)&#x27;;
+ let h=bola(158,cm,cm,r[4]/100,r[4]/100*1.7,&#x27;2 7&#x27;,26);
+ h+=&#x27;&lt;span class=&quot;kb-polo pe&quot; style=&quot;--c1:&#x27;+cm+&#x27;;left:20px;top:105px&quot;&gt;&lt;/span&gt;&#x27;
+  +&#x27;&lt;span class=&quot;kb-polo pd&quot; style=&quot;--c2:&#x27;+ca+&#x27;;right:20px;top:105px&quot;&gt;&lt;/span&gt;&#x27;;
+ h+=&#x27;&lt;div class=&quot;kb-ele&quot; style=&quot;inset:-6%;--c1:&#x27;+ca+&#x27;;--c2:&#x27;+cm+&#x27;;--te:&#x27;+(r[4]/200)+&#x27;s;--t:&#x27;+(r[4]/200)+&#x27;s&quot;&gt;&lt;i&gt;&lt;/i&gt;&lt;/div&gt;&#x27;;
+ h+=&#x27;&lt;div class=&quot;kb-ele&quot; style=&quot;inset:-6%;--c1:&#x27;+ca+&#x27;;--c2:&#x27;+cm+&#x27;;--te:&#x27;+(r[4]/200)+&#x27;s;--t:&#x27;+(r[4]/200)+&#x27;s;animation-delay:-&#x27;+(r[4]/400)+&#x27;s&quot;&gt;&lt;i&gt;&lt;/i&gt;&lt;/div&gt;&#x27;;
+ h+=bola(112,ca,ca2,a[4]/100,null,&#x27;70 20 10 30&#x27;,49);
+ h+=bola(64,cn,cn2,HS[hs(nome)%10]/100,null,&#x27;52 16 8 24&#x27;,73);
+ h+=bola(34,&#x27;#ffffff&#x27;,&#x27;#e8e8e8&#x27;,9.99,16,&#x27;82 10 4 4&#x27;,88);
+ $(&#x27;kb-orbe&#x27;).innerHTML=h;
+ $(&#x27;kb-polos&#x27;)||0;
+ const lsw=(t,d,s,x)=&gt;&#x27;&lt;div class=&quot;kb-lsw&quot;&gt;&lt;i style=&quot;background:&#x27;+s+&#x27;;color:&#x27;+s+&#x27;&quot;&gt;&lt;/i&gt;&lt;div&gt;&lt;b&gt;&#x27;+t+&#x27;&lt;/b&gt;&lt;span&gt;&#x27;+d+&#x27;&lt;br&gt;&#x27;+x+&#x27;&lt;/span&gt;&lt;/div&gt;&lt;/div&gt;&#x27;;
+ $(&#x27;kb-layers&#x27;).innerHTML=
+  lsw(CIR[0]+&#x27; JESUS&#x27;,&#x27;o branquinho do olho&#x27;,&#x27;#ffffff&#x27;,&#x27;#ffffff ↔ rgb(255,255,255) · m=137×1&#x27;)
+ +lsw(CIR[1]+&#x27; &#x27;+nome,&#x27;próton · hash&#x27;,cn,h2x(hn,95,62)+&#x27; ↔ &#x27;+rgb(h2r(h2x(hn,95,62)))+&#x27; · m=137×2&#x27;)
+ +lsw(CIR[2]+&#x27; &#x27;+a[1],&#x27;nêutron · &#x27;+a[3]+&#x27; · &#x27;+a[4]+&#x27;Hz&#x27;,ca,h2x(ha,100,60)+&#x27; ↔ &#x27;+rgb(h2r(h2x(ha,100,60)))+&#x27; · m=137×3&#x27;)
+ +lsw(CIR[3]+&#x27; NEBULA · &#x27;+r[1],&#x27;do momento · 2 polos&#x27;,cm,h2x(hm,75,32)+&#x27; ↔ &#x27;+rgb(h2r(h2x(hm,75,32)))+&#x27; · m=137×4&#x27;);
+ $(&#x27;kb-hint&#x27;).textContent=CIR[0]+&#x27; jesus 999Hz · &#x27;+CIR[1]+&#x27; &#x27;+nome+&#x27; · &#x27;+CIR[2]+&#x27; &#x27;+a[1]+&#x27; &#x27;+a[4]+&#x27;Hz · &#x27;+CIR[3]+&#x27; nebula &#x27;+r[1]+&#x27; — toca p/ rodar&#x27;;
+ $(&#x27;kb-rface&#x27;).innerHTML=&#x27;&lt;b&gt;&#x27;+F[0]+&#x27;&lt;/b&gt; · &#x27;+F[1]+&#x27; · &lt;b&gt;&#x27;+F[2]+&#x27;&lt;/b&gt; · &#x27;+a[4]+&#x27;Hz · &#x27;+GEO[ix];
+ const N=nos(ix),TB=[[&#x27;visual&#x27;,&#x27;VISUAL&#x27;],[&#x27;ask&#x27;,&#x27;ASK&#x27;],[&#x27;geom&#x27;,&#x27;GEOM&#x27;],[&#x27;matem&#x27;,&#x27;MATEM&#x27;],[&#x27;ascii&#x27;,&#x27;ASCII&#x27;]];
+ $(&#x27;kb-rtabs&#x27;).innerHTML=TB.map((t,i)=&gt;&#x27;&lt;button class=&quot;&#x27;+(i?&#x27;&#x27;:&#x27;on&#x27;)+&#x27;&quot; data-k=&quot;&#x27;+t[0]+&#x27;&quot;&gt;&#x27;+t[1]+&#x27;&lt;/button&gt;&#x27;).join(&#x27;&#x27;);
+ $(&#x27;kb-rbody&#x27;).textContent=N.visual;
+ const sel=$(&#x27;kb-sel&#x27;);if(sel&amp;&amp;sel.value!==String(ix))sel.value=String(ix);
+ try{localStorage.setItem(&#x27;kblx:arquetipo:atual&#x27;,a[0]);}catch(e){}
+ chroma();}
+K.forEach((k,i)=&gt;{const o=document.createElement(&#x27;option&#x27;);o.value=i;o.textContent=k[1]+&#x27; · &#x27;+k[3];$(&#x27;kb-sel&#x27;).appendChild(o);});
+function forge(){const v=$(&#x27;kb-fin&#x27;).value.trim();if(!v){$(&#x27;kb-fout&#x27;).innerHTML=&#x27;⌘ aguardando entrada&#x27;;return;}
+ const b=ressoar(v);let i=b?K.findIndex(k=&gt;k[1]===b):-1;
+ if(i&lt;0){const up=v.toUpperCase().replace(/\s/g,&#x27;&#x27;);i=K.findIndex(k=&gt;up.includes(k[1])||k[1].includes(up));}
+ const a=i&gt;=0?K[i]:null;
+ $(&#x27;kb-fout&#x27;).innerHTML=&#x27;&lt;span style=&quot;color:hsl(var(--kb-ah),100%,65%)&quot;&gt;&#x27;+art(v)+&#x27;&lt;/span&gt;&lt;br&gt;└─ símbolos: &#x27;+sym(v)+&#x27;&lt;br&gt;└─ arquétipo: &#x27;+(a?a[1]+&#x27; &#x27;+a[3]+&#x27; &#x27;+a[4]+&#x27;Hz · &#x27;+FACE[a[6]][2]:&#x27;— (use o selector)&#x27;)+&#x27;&lt;br&gt;&lt;span style=&quot;color:#3b82f6&quot;&gt;[A]&lt;/span&gt; &lt;span style=&quot;color:#f59e0b&quot;&gt;[E]&lt;/span&gt; &lt;span style=&quot;color:#10b981&quot;&gt;[I]&lt;/span&gt; &lt;span style=&quot;color:#d946ef&quot;&gt;[O]&lt;/span&gt; &lt;span style=&quot;color:#06b6d4&quot;&gt;[U]&lt;/span&gt; &lt;span style=&quot;color:#46ffd2&quot;&gt;✦ V.E.E.B&lt;/span&gt;&#x27;;
+ if(i&gt;=0){ix=i;$(&#x27;kb-sel&#x27;).value=String(ix);}
+ nome=v||nome;render();}
+return{sincronizar(){const v=$(&#x27;kb-fin&#x27;).value.trim();if(v){nome=v;try{localStorage.setItem(&#x27;di_userName&#x27;,v);}catch(e){}}render();$(&#x27;kb-fout&#x27;).innerHTML+=&#x27;&lt;br&gt;&lt;span style=&quot;color:#39ffb6&quot;&gt;✓ sincronizado&lt;/span&gt;&#x27;;},
+limpar(){$(&#x27;kb-fin&#x27;).value=&#x27;&#x27;;nome=&#x27;BLLUΞ_∆³&#x27;;forge();$(&#x27;kb-fin&#x27;).focus();},_forge:forge,_sel(i){ix=i;render();},_nos:()=&gt;nos(ix),
+rodar(){ix=(ix+PAD[Math.floor(Date.now()/1000)%PAD.length])%16;$(&#x27;kb-sel&#x27;).value=String(ix);render();},render};}
+)();
+document.addEventListener(&#x27;DOMContentLoaded&#x27;,()=&gt;{
+ kblx.render();
+ const fin=document.getElementById(&#x27;kb-fin&#x27;);
+ fin.addEventListener(&#x27;input&#x27;,()=&gt;{const v=fin.value.trim();window.kblx._forge();});
+ fin.addEventListener(&#x27;keydown&#x27;,e=&gt;{if(e.key===&#x27;Enter&#x27;){e.preventDefault();kblx.sincronizar();}});
+ document.getElementById(&#x27;kb-sel&#x27;).addEventListener(&#x27;change&#x27;,e=&gt;{window.kblx._sel(parseInt(e.target.value,10));});
+ document.getElementById(&#x27;kb-rtabs&#x27;).addEventListener(&#x27;click&#x27;,e=&gt;{const b=e.target.closest(&#x27;button&#x27;);if(!b)return;
+  b.parentNode.querySelectorAll(&#x27;button&#x27;).forEach(x=&gt;x.classList.remove(&#x27;on&#x27;));b.classList.add(&#x27;on&#x27;);
+  document.getElementById(&#x27;kb-rbody&#x27;).textContent=window.kblx._nos()[b.dataset.k]||&#x27;—&#x27;;});
+ document.getElementById(&#x27;kb-orbe-btn&#x27;).addEventListener(&#x27;click&#x27;,e=&gt;{e.stopPropagation();kblx.rodar();});
+ fin.focus();console.log(&#x27;[KΦ v15] fractal enxuto · 16×5 nós gerados da semente · zero externo&#x27;);
+});
+&lt;/script&gt;
+&lt;script data-rota=&quot;KBLX-KARD-ORBE-4L&quot;&gt;
+const kbMontagem = () =&gt; document.documentElement.style.setProperty(
+  &#x27;--kblx-escala&#x27;, Math.max(.03, Math.min(innerWidth, innerHeight) / 242)
+);
+kbMontagem();
+addEventListener(&#x27;resize&#x27;, kbMontagem);
+const kbPublicar = () =&gt; {
+  const sel=document.getElementById(&#x27;kb-sel&#x27;);
+  const opt=sel.options[sel.selectedIndex];
+  if(!opt) return;
+  const [arquetipo,opcode]=opt.textContent.split(&#x27; · &#x27;);
+  const hz=document.getElementById(&#x27;kb-layers&#x27;).children[2]?.textContent.match(/(\d+)Hz/)?.[1];
+  const css=document.documentElement.style;
+  parent.postMessage({rota:&#x27;KBLX-KARD-ORBE-4L&#x27;, arquetipo, opcode, hz,
+      matizes:[&#x27;--kb-nh&#x27;,&#x27;--kb-ah&#x27;,&#x27;--kb-mh&#x27;].map(k=&gt;Number(css.getPropertyValue(k)))}, &#x27;*&#x27;);
+};
+new MutationObserver(kbPublicar).observe(document.getElementById(&#x27;kb-orbe&#x27;),{childList:true});
+let identidadeAtual;
+addEventListener(&#x27;message&#x27;, ({source,data}) =&gt; {
+  if(source!==parent || !data || data.rota!==&#x27;KBLX-KARD-ORBE-4L&#x27;) return;
+  if(data.acao===&#x27;rodar&#x27;){kblx.rodar();return;}
+  if(data.acao===&#x27;escolher&#x27; &amp;&amp; Number.isInteger(data.indice) &amp;&amp; data.indice&gt;=0 &amp;&amp; data.indice&lt;16){
+    kblx._sel(data.indice);return;
+  }
+  if(data.acao!==&#x27;identidade&#x27; || typeof data.nome!==&#x27;string&#x27;) return;
+  const nome=data.nome.replace(/[&lt;&gt;&amp;]/g,&#x27;&#x27;).slice(0,128);
+  if(!nome || nome===identidadeAtual) return;
+  identidadeAtual=nome;
+  document.getElementById(&#x27;kb-fin&#x27;).value=nome;
+  kblx._forge();
+});
+&lt;/script&gt;&lt;/body&gt;&lt;/html&gt;"></iframe></div>
+        <div class="text-block">
+          <div class="greeting-row">
+            <span class="txt-thin" id="lblHello">Oi,</span>
+            <span class="txt-heavy" id="lblName"><input id="kardinputUser" type="text" value="Convidado" data-guest="true" maxlength="80" autocomplete="nickname" aria-label="Nome do usuário" title="Editar nome"></span>
+          </div>
+          <div class="brand-dual">DUAL</div>
+        </div>
+        <div class="clock-widget">
+          <div class="time-display" id="clockTime">00:00</div>
+          <span class="status-led" id="heartbeatStatus"><span class="heartbeat-dot" aria-hidden="true"></span><span id="heartbeatText">LOCAL</span></span>
+        </div>
+        <button type="button" class="hud-menu-btn" id="hudMenuBtn" title="Menu Rápido" aria-label="Menu Rápido">
+          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="4" x2="20" y1="12" y2="12"/>
+            <line x1="4" x2="20" y1="6" y2="6"/>
+            <line x1="4" x2="20" y1="18" y2="18"/>
+          </svg>
+        </button>
+      </header>
+      <div class="orb-menu-trigger" id="orbMenuTrigger" title="Menu Rápido" role="button" tabindex="0">●●●</div>
+      <div class="drag-handle"></div>
+
+      <div class="small-preview" id="smallPreview" title="Gerenciar Chaves">
+        <div class="mini-avatar" id="smallMiniAvatar"></div>
+        <button type="button" class="fusion-go-btn" id="fusionGoBtn" title="Ativar Portal">
+          <span class="fusion-go-icon" aria-hidden="true">Δ</span>
+          <span class="fusion-go-text">INICIAR</span>
+        </button>
+        <div class="small-text" id="smallText"></div>
+        <div class="ident-badge" id="smallIdent">--</div>
+      </div>
+
+      <div class="card-body" id="cardBody">
+        <div class="input-wrapper stagger-item">
+          <form id="crystalForm" class="crystal-form">
+            <textarea id="kardMessageInput" rows="1" maxlength="12000" placeholder="Cristalize sua mensagem..." aria-label="Mensagem para cristalizar"></textarea>
+            <button type="submit" id="crystalSend" class="crystal-send" aria-label="Cristalizar mensagem" title="Cristalizar mensagem" disabled>
+              <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 9 9-9 9-9-9 9-9Z"/><path d="M8 12h8m-3-3 3 3-3 3"/></svg>
+            </button>
+          </form>
+          <details id="crystalLast" hidden><summary>Última mensagem cristalizada</summary><pre id="crystalText"></pre><button type="button" id="crystalCopy" class="small-btn">COPIAR</button></details>
+        </div>
+
+        <div class="activation-wrap stagger-item">
+          <div class="activation-toggle" id="activationToggle" role="button" tabindex="0">
+            <div style="display:flex;align-items:center;gap:8px">
+              <div style="width:10px;height:10px;border-radius:99px;background:var(--orb-primary);transition:background 0.4s"></div>
+              <strong style="letter-spacing:1px;font-size:.9rem">Ativação ASCII</strong>
+            </div>
+            <div style="margin-left:auto;font-size:.82rem;color:rgba(255,255,255,.6)">BASE v1</div>
+          </div>
+          <div id="activationCard" class="activation-card activation-hidden">
+            <div style="display:flex;align-items:flex-start;gap:10px">
+              <div style="display:flex;align-items:center;gap:8px">
+                <div class="mini-avatar" id="actMiniAvatar"></div>
+                <div>
+                  <div style="font-weight:700">CÉREBRO</div>
+                  <div style="font-size:.78rem;opacity:.6"><span id="actName">User</span></div>
+                </div>
+              </div>
+              <div class="activation-badge" id="actBadge">v:--</div>
+            </div>
+            <pre id="actPre" class="activation-pre">Carregando...</pre>
+<section id="kblx-planejamento" aria-label="Planejamento Cósmico" data-rota="KBLX-VOZ-ORBE">
+<label for="kblx-voz-arquetipo">Planejamento Cósmico</label>
+<div class="kblx-voz-escolha">
+<select id="kblx-voz-arquetipo" aria-label="Arquétipo"></select>
+<button type="button" class="trigger-btn" id="kblx-voz-toggle" aria-pressed="false">Ouvir</button>
+</div>
+<small id="kblx-voz-status" role="status"></small>
+<audio id="kblx-voz-player" preload="none"></audio>
+</section>
+            <div class="activation-controls" style="display:flex;gap:8px;margin-top:8px">
+              <button type="button" class="trigger-btn" id="copyActBtn">COPIAR</button>
+            </div>
+            <details class="kard-auth" id="kardAuthDetails">
+          <summary><span>Identidade · entrar</span><span id="authBadge" class="auth-badge">LOCAL</span></summary>
+          <div class="auth-content">
+            <form id="kblx-form" class="kblx-vdr-form">
+              <label id="kblx-rotulo-nome" hidden>Nome de exibição
+                <input id="kblx-vdr-nome" autocomplete="nickname" maxlength="70" placeholder="Como quer ser chamado?">
+              </label>
+              <label id="kblx-rotulo-email">E-mail
+                <input id="kb-fin" type="email" autocomplete="username" maxlength="254" required placeholder="seu@email.com">
+              </label>
+              <label id="kblx-rotulo-senha">Senha
+                <input id="kblx-vdr-senha" type="password" autocomplete="current-password" maxlength="128" required placeholder="Digite sua senha">
+              </label>
+              <button id="kblx-submit" class="auth-button primary" type="submit" disabled>Entrar</button>
+              <button id="kblx-recuperar" class="auth-link" type="button" disabled>Esqueci minha senha</button>
+              <p id="kblx-ou">ou</p>
+              <div id="kblx-google-wrap"><button id="kblx-google" class="auth-button google" type="button" disabled><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="#4285F4" d="M21.6 12.2c0-.7-.1-1.4-.2-2.1H12v4h5.4a4.6 4.6 0 0 1-2 3v2.6h3.3c1.9-1.8 2.9-4.4 2.9-7.5Z"/><path fill="#34A853" d="M12 22c2.7 0 5-.9 6.7-2.3l-3.3-2.6c-.9.6-2 1-3.4 1-2.6 0-4.8-1.8-5.6-4.2H3v2.7A10 10 0 0 0 12 22Z"/><path fill="#FBBC05" d="M6.4 13.9a6 6 0 0 1 0-3.8V7.4H3a10 10 0 0 0 0 9.2l3.4-2.7Z"/><path fill="#EA4335" d="M12 5.9c1.5 0 2.8.5 3.8 1.5l2.9-2.9A9.6 9.6 0 0 0 12 2a10 10 0 0 0-9 5.4l3.4 2.7C7.2 7.7 9.4 5.9 12 5.9Z"/></svg> Continuar com Google</button></div>
+              <button id="kblx-cadastrar" class="auth-link" type="button" disabled>Criar conta grátis</button>
+              <button id="kblx-voltar" class="auth-link" type="button" hidden>Voltar à entrada</button>
+              <p id="kblx-provedores" hidden></p>
+            </form>
+            <div id="kblx-conta" hidden>
+              <p id="kblx-conta-nome"></p>
+              <p id="kblx-conta-email"></p>
+              <button id="kblx-sair" type="button" class="auth-button">Sair da conta</button>
+            </div>
+            <p id="kblx-status" role="status" aria-live="polite">Carregando conexão de login…</p>
+          </div>
+        </details>
+          </div>
+        </div>
+
+        <div class="activation-wrap stagger-item">
+          <div class="activation-toggle" id="systemToggle" role="button" tabindex="0">
+            <div style="display:flex;align-items:center;gap:8px">
+              <div style="width:10px;height:10px;border-radius:99px;background:var(--orb-secondary);transition:background 0.4s"></div>
+              <strong style="letter-spacing:1px;font-size:.9rem">SYSTEM &amp; NEURAL</strong>
+            </div>
+            <div style="margin-left:auto;font-size:.82rem;color:rgba(255,255,255,.6)">CONFIG</div>
+          </div>
+          <div id="systemCard" class="activation-card activation-hidden">
+            <div class="col">
+              <div class="section-title">IDENTIDADE DA INFODOSE</div>
+              <input type="text" id="infodoseNameInput" placeholder="Nome: World System...">
+              
+
+              <div class="section-title" style="margin-top:8px">CONEXÃO NEURAL (SK)</div>
+              <input type="password" id="apiKeyInput" placeholder="sk-or-..." autocomplete="off">
+
+              <div class="model-toggle">
+                <select id="modelSelect" class="btn">
+                  <option value="" disabled selected>Selecione Modelo</option>
+                  <option value="nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free">NemoTron (Free)</option>
+                  <option value="poolside/laguna-xs.2:free">laguna (Free)</option>
+                  <option value="inclusionai/ring-2.6-1t:free">ring</option>
+                  <option value="google/gemma-4-31b-it:free">google gemma</option>
+                </select>
+              </div>
+
+              <div class="panel-divider" style="margin:10px 0;border-top:1px solid rgba(255,255,255,0.05)"></div>
+
+              <button id="saveSystemBtn" class="trigger-btn" style="margin-top:12px;background:var(--orb-primary);color:#000;font-weight:700;border-style:solid">
+                SALVAR CONFIGURAÇÃO
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="stagger-item mode-controls">
+          <div class="stat-lbl" style="margin-bottom:6px;font-size:.6rem;color:rgba(255,255,255,.4)">INTERFACE MODE</div>
+          <div class="mode-grid">
+            <button type="button" class="trigger-btn mode-btn active-mode" id="btnModeCard" style="flex:1">CARD</button>
+            <button type="button" class="trigger-btn mode-btn" id="btnModeOrb" style="flex:1">ORB</button>
+            <button type="button" class="trigger-btn mode-btn" id="btnModeHud" style="flex:1">HUD TOP</button>
+            <button type="button" class="trigger-btn mode-btn" id="btnModeDock" style="flex:1">BOTTOM</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="keysModal" class="modal-overlay" aria-hidden="true">
+    <div class="keys-card" role="dialog" aria-modal="true">
+      <div class="keys-header">
+        <div>
+          <div id="keysTitle" style="font-weight:800;font-size:1.1rem;color:var(--orb-primary)">USER KEYS MANAGER</div>
+          <div style="color:rgba(255,255,255,.6);font-size:.85rem">Gerencie suas chaves API com segurança local (Cofre).</div>
+        </div>
+        <button type="button" id="closeKeysBtn" class="small-btn">X</button>
+      </div>
+      <div class="key-list" id="keyList"></div>
+      <div class="form-section" style="margin-top:15px;padding-top:15px;border-top:1px solid rgba(255,255,255,.05)">
+        <div class="form-grid">
+          <input id="keyNameInput" placeholder="Nome da chave (ex: Principal)">
+          <input id="keyTokenInput" type="password" placeholder="Token / ESK (Opcional)">
+        </div>
+        <button type="button" id="addKeyBtn" class="small-btn" style="width:100%;margin-top:8px;background:rgba(255,255,255,.1)">ADICIONAR CHAVE</button>
+      </div>
+      <div style="display:flex;gap:8px;justify-content:space-between;margin-top:15px;border-top:1px solid rgba(255,255,255,.05);padding-top:12px">
+        <div style="font-size:.7rem;color:rgba(255,255,255,.4);display:flex;align-items:center;gap:5px">
+          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/>
+            <path d="m9 12 2 2 4-4"/>
+          </svg>
+          <span id="vaultStatusText">Cofre Aberto</span>
+        </div>
+        <button type="button" id="lockVaultBtn" class="small-btn danger">BLOQUEAR</button>
+      </div>
+      <button type="button" id="kardResetBtn" class="small-btn" title="Limpa apenas o modo visual e abre user.html">ABRIR PERFIL · RESET VISUAL</button>
+    </div>
+  </div>
+
+  <div id="vaultModal" class="modal-overlay" aria-hidden="true">
+    <div class="keys-card">
+      <div class="vault-icon">
+        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect width="18" height="11" x="3" y="11" rx="2" ry="2"/>
+          <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+        </svg>
+      </div>
+      <h3 style="margin:0 0 10px;font-weight:800">ACESSO AO COFRE</h3>
+      <p style="margin:0 0 15px;font-size:.9rem;color:rgba(255,255,255,.6)">Seus dados estão criptografados. Digite a senha para desbloquear.</p>
+      <input type="password" id="vaultPassInput" class="cyber-input" style="text-align:center;margin-bottom:12px" placeholder="Senha...">
+      <div style="display:flex;gap:8px;justify-content:center">
+        <button type="button" id="vaultCancelBtn" class="small-btn">Cancelar</button>
+        <button type="button" id="vaultUnlockBtn" class="small-btn active-btn">DESBLOQUEAR</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+/* =============================================================
+   FUSION CORE MONOLITH v1
+   ============================================================= */
+const byId = (...ids) => ids.map(id => document.getElementById(id)).find(Boolean);
+
+const els = {
+  card: byId('mainCard'),
+  header: byId('cardHeader'),
+  avatarTgt: byId('avatarTarget'),
+  input: byId('kardinputUser', 'cardInputUser'),
+  lblHello: byId('lblHello'),
+  lblName: byId('lblName'),
+  clock: byId('clockTime'),
+  smallPreview: byId('smallPreview'),
+  smallMiniAvatar: byId('smallMiniAvatar'),
+  smallText: byId('smallText'),
+  smallIdent: byId('smallIdent'),
+  actCard: byId('activationCard'),
+  actPre: byId('actPre'),
+  actName: byId('actName'),
+  actMiniAvatar: byId('actMiniAvatar'),
+  actBadge: byId('actBadge'),
+  btnModeCard: byId('btnModeCard'),
+  btnModeOrb: byId('btnModeOrb'),
+  btnModeHud: byId('btnModeHud'),
+  btnModeDock: byId('btnModeDock'),
+  orbMenuTrigger: byId('orbMenuTrigger'),
+  hudMenuBtn: byId('hudMenuBtn'),
+  snapZone: byId('snap-zone'),
+  snapZoneBottom: byId('snap-zone-bottom'),
+  keysModal: byId('keysModal'),
+  keyList: byId('keyList'),
+  keyName: byId('keyNameInput'),
+  keyToken: byId('keyTokenInput'),
+  addKeyBtn: byId('addKeyBtn'),
+  closeKeysBtn: byId('closeKeysBtn'),
+  lockVaultBtn: byId('lockVaultBtn'),
+  vaultStatusText: byId('vaultStatusText'),
+  vaultModal: byId('vaultModal'),
+  vaultPass: byId('vaultPassInput'),
+  vaultUnlock: byId('vaultUnlockBtn'),
+  vaultCancel: byId('vaultCancelBtn'),
+  systemCard: byId('systemCard'),
+  saveSystemBtn: byId('saveSystemBtn'),
+  copyActBtn: byId('copyActBtn'),
+  infodoseNameInput: byId('kardinfodoseNameInput', 'infodoseNameInput', 'cardInfodoseNameInput'),
+  apiKeyInput: byId('kardapiKeyInput', 'apiKeyInput', 'cardApiKeyInput'),
+  modelSelect: byId('kardmodelSelect', 'modelSelect', 'cardModelSelect')
+};
+
+/* =============================================================
+   CRYPTO
+   ============================================================= */
+const CRYPTO = {
+  algo: { name: 'AES-GCM', length: 256 },
+  pbkdf2: { name: 'PBKDF2', hash: 'SHA-256', iterations: 100000 },
+  async getKey(password, salt) {
+    const enc = new TextEncoder();
+    const material = await window.crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveKey']);
+    return window.crypto.subtle.deriveKey({ ...this.pbkdf2, salt }, material, this.algo, false, ['encrypt', 'decrypt']);
+  },
+  async encrypt(data, password) {
+    const salt = window.crypto.getRandomValues(new Uint8Array(16));
+    const iv = window.crypto.getRandomValues(new Uint8Array(12));
+    const key = await this.getKey(password, salt);
+    const encoded = new TextEncoder().encode(JSON.stringify(data));
+    const encrypted = await window.crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, encoded);
+    return JSON.stringify({ s: Array.from(salt), iv: Array.from(iv), d: Array.from(new Uint8Array(encrypted)) });
+  },
+  async decrypt(bundleStr, password) {
+    try {
+      const bundle = JSON.parse(bundleStr);
+      const salt = new Uint8Array(bundle.s);
+      const iv = new Uint8Array(bundle.iv);
+      const data = new Uint8Array(bundle.d);
+      const key = await this.getKey(password, salt);
+      const decrypted = await window.crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, data);
+      return JSON.parse(new TextDecoder().decode(decrypted));
+    } catch (error) {
+      throw new Error('Senha incorreta ou dados corrompidos');
+    }
+  }
+};
+
+/* =============================================================
+   STATE / PERSISTENCE
+   ============================================================= */
+const STORAGE_KEY = 'fusion_os_data_v2';
+const UI_STATE_KEY = 'fusion_os_ui_state';
+const FIRST_PREVIEW_KEY = 'fusion_orb_smallpreview_shown';
+
+let STATE = { keys: [], user: 'Convidado', isEncrypted: false, encryptedData: null };
+let SESSION_PASSWORD = null;
+const kblxCardMap = new Map(); const kblxMemoriaCard = {getItem:k=>kblxCardMap.get(k)??null,setItem:(k,v)=>kblxCardMap.set(k,String(v)),removeItem:k=>kblxCardMap.delete(k)};
+let apiKey = kblxMemoriaCard.getItem('di_apiKey') || '';
+let modelName = kblxMemoriaCard.getItem('di_modelName') || 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free';
+let userName = kblxMemoriaCard.getItem('di_userName') || '';
+let infodoseName = kblxMemoriaCard.getItem('di_infodoseName') || '';
+
+function saveUIState() {
+  const mode = els.card.classList.contains('delta-docked') ? 'button-dock' : state.isOrb ? 'orb'
+    : state.isHud ? 'hud'
+    : state.isDockBottom ? 'dock-bottom'
+    : 'card';
+  kblxMemoriaCard.setItem(UI_STATE_KEY, JSON.stringify({
+    mode,
+    left: els.card?.style.left || '',
+    top: els.card?.style.top || ''
+  }));
+}
+
+function loadUIState() {
+  const raw = kblxMemoriaCard.getItem(UI_STATE_KEY);
+  if (!raw) return;
+  try {
+    const ui = JSON.parse(raw);
+    if (['orb', 'hud', 'dock-bottom', 'button-dock', 'dock'].includes(ui.mode)) {
+      if (els.card) els.card.style.transition = 'none';
+      if (ui.mode === 'orb') {
+        if (ui.left && els.card) els.card.style.left = ui.left;
+        if (ui.top && els.card) els.card.style.top = ui.top;
+        setMode('orb', true);
+      } else {
+        setMode(ui.mode === 'dock' ? 'button-dock' : ui.mode, true);
+      }
+      setTimeout(() => { if (els.card) els.card.style.transition = ''; }, 200);
+    }
+  } catch (error) {
+    console.error('UI Load Error', error);
+  }
+}
+
+function saveData() {
+  if (STATE.isEncrypted && !SESSION_PASSWORD) return; // Never overwrite a locked vault.
+  const payload = { keys: STATE.keys, user: STATE.user };
+  if (SESSION_PASSWORD) {
+    CRYPTO.encrypt(payload, SESSION_PASSWORD)
+      .then(enc => {
+        kblxMemoriaCard.setItem(STORAGE_KEY, JSON.stringify({ isEncrypted: true, data: enc }));
+        STATE.isEncrypted = true;
+        STATE.encryptedData = enc;
+        updateSecurityUI();
+      })
+      .catch(error => console.error('Vault save error:', error));
+  } else {
+    kblxMemoriaCard.setItem(STORAGE_KEY, JSON.stringify({ isEncrypted: false, data: payload }));
+  }
+}
+
+async function loadData() {
+  const raw = kblxMemoriaCard.getItem(STORAGE_KEY);
+  if (!raw) updateInterface(userName || 'Convidado');
+  else try {
+    const parsed = JSON.parse(raw);
+    if (parsed.isEncrypted) {
+      STATE.isEncrypted = true;
+      STATE.encryptedData = parsed.data;
+      STATE.user = userName || 'Convidado';
+      updateSecurityUI();
+    } else {
+      STATE.keys = parsed.data?.keys || [];
+      STATE.user = userName || parsed.data?.user || 'Convidado';
+      const active = STATE.keys.find(key => key.active);
+      if (active && active.token) {
+        kblxMemoriaCard.setItem('di_apiKey', active.token);
+        apiKey = active.token;
+      }
+      if (STATE.user !== 'Convidado') {
+        kblxMemoriaCard.setItem('di_userName', STATE.user);
+        userName = STATE.user;
+      }
+      updateInterface(STATE.user);
+      renderKeysList();
+    }
+  } catch (error) {
+    console.error('Data load error:', error);
+    showToaster('Erro ao carregar dados.', 'error');
+  }
+  if (els.apiKeyInput) els.apiKeyInput.value = apiKey;
+  if (els.infodoseNameInput) els.infodoseNameInput.value = infodoseName;
+  if (els.modelSelect) els.modelSelect.value = modelName;
+}
+
+/* =============================================================
+   AVATAR ENGINE
+   ============================================================= */
+function makeOrbAvatar(name = 'DUAL', size = 64) {
+  const safe = String(name || 'DUAL').trim() || 'DUAL';
+  const seed = [...safe].reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+  const h1 = seed % 360;
+  const h2 = (seed * 37) % 360;
+  const uid = Math.random().toString(36).slice(2, 7);
+  const base = `orb_${seed.toString(36)}_${uid}`;
+  const coreId = `${base}_core`;
+  const ringId = `${base}_ring`;
+  return `
+    <div class="dual-orb-wrap"
+         style="--orb-size:${size}px;--orb-primary:hsl(${h1},100%,62%);--orb-secondary:hsl(${h2},92%,48%);"
+         aria-label="${escapeHtml(safe)}" role="img">
+      <svg class="dual-orb-svg" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <defs>
+          <radialGradient id="${coreId}" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="hsl(${h1},100%,66%)" stop-opacity="1"/>
+            <stop offset="55%" stop-color="hsl(${h2},92%,46%)" stop-opacity=".9"/>
+            <stop offset="100%" stop-color="hsl(${h2},100%,12%)" stop-opacity="0"/>
+          </radialGradient>
+          <linearGradient id="${ringId}" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="hsl(${h1},100%,76%)"/>
+            <stop offset="100%" stop-color="hsl(${h2},100%,58%)"/>
+          </linearGradient>
+        </defs>
+        <circle cx="50" cy="50" r="46" fill="#05070c"/>
+        <circle cx="50" cy="50" r="40" fill="url(#${coreId})" opacity=".28"/>
+        <circle cx="50" cy="50" r="38" fill="none" stroke="url(#${ringId})" stroke-width="1"/>
+        <circle cx="50" cy="50" r="46" fill="none" stroke="url(#${ringId})" stroke-width="2.5"
+                stroke-dasharray="70 20 10 30" stroke-linecap="round" opacity=".86"/>
+        <circle cx="50" cy="50" r="8" fill="#ffffff" opacity=".22"/>
+        <circle cx="50" cy="50" r="3" fill="#ffffff" opacity=".85"/>
+      </svg>
+      <div class="dual-orb-shell">
+        <div class="dual-orb-halo"></div>
+        <div class="dual-orb-core"></div>
+      </div>
+    </div>
+  `;
+}
+window.makeOrbAvatar = makeOrbAvatar;
+window.makeMiniAvatar = name => makeOrbAvatar(name, 24);
+
+/* =============================================================
+   ACTIVATION ENGINE
+   ============================================================= */
+function root369(name) {
+  const clean = String(name || '').trim();
+  if (!clean) return '--';
+  let n = [...clean].reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+  while (n > 9) n = String(n).split('').reduce((a, b) => a + Number(b), 0);
+  return n;
+}
+function padTo(text, size) {
+  text = String(text);
+  if (text.length >= size) return text.slice(0, size);
+  return text + ' '.repeat(size - text.length);
+}
+function createAsciiActivation(name) {
+  const clean = String(name || '').trim() || 'Convidado';
+  const displayName = `${clean}.Dual Infodose`;
+  const title = 'CÉREBRO-ORÁCULO — BASE v1';
+  const width = 35;
+  const top = `+${'-'.repeat(width)}+`;
+  const titleLine = `| ${padTo(title, width - 2)} |`;
+  const nameLine = `Ativar: ${displayName}`;
+  return {
+    ascii: [top, titleLine, top, nameLine].join('\n'),
+    displayName,
+    root: root369(clean),
+    title
+  };
+}
+window.updateActivationBlock = function(name) {
+  const data = createAsciiActivation(name);
+  if (els.actPre) els.actPre.textContent = data.ascii;
+  if (els.actBadge) {
+    const active = STATE.keys.find(key => key.active);
+    els.actBadge.textContent = active ? `key:${active.name}` : `v:${data.root}`;
+  }
+};
+
+/* =============================================================
+   UNIFIED INTERFACE — propaga cores do hash globalmente
+   ============================================================= */
+function updateInterface(name) {
+  const safe = String(name || 'Convidado').trim() || 'Convidado';
+  STATE.user = safe;
+  userName = safe;
+  kblxMemoriaCard.setItem('di_userName', safe);
+
+  // lblName contains the editable user input. Do not replace its contents.
+  if (els.input) els.input.dataset.guest = String(safe === 'Convidado');
+  if (els.input && els.input.value !== safe) els.input.value = safe;
+  if (els.actName) els.actName.textContent = safe;
+
+  const activeKey = Array.isArray(STATE.keys) ? STATE.keys.find(key => key.active) : null;
+  const keyName = activeKey?.name || '--';
+  if (els.smallIdent) els.smallIdent.textContent = keyName;
+  if (els.actBadge) els.actBadge.textContent = activeKey ? `key:${keyName}` : 'v:--';
+
+  if (els.smallText) {
+    if (activeKey) els.smallText.textContent = `${keyName} [ATIVO]`;
+    else if (safe === 'Convidado') els.smallText.textContent = 'Aguardando...';
+    else {
+      const phrases = ['Foco estável.', 'Ritmo criativo.', 'Percepção sutil.'];
+      els.smallText.textContent = `${safe} · ${phrases[safe.length % phrases.length]}`;
+    }
+  }
+
+  if (els.avatarTgt) { els.avatarTgt.dataset.kblxNome = safe; kblxOrbeNoKard('identidade'); }
+  if (els.smallMiniAvatar) els.smallMiniAvatar.innerHTML = makeOrbAvatar(safe, 24);
+  if (els.actMiniAvatar) els.actMiniAvatar.innerHTML = makeOrbAvatar(safe, 36);
+
+  if (typeof window.updateActivationBlock === 'function') window.updateActivationBlock(safe);
+
+  /* ---- PROPAGAÇÃO DE CORES (hash → CSS global) ---- */
+  const seed = [...safe].reduce((acc, char) => acc + char.charCodeAt(0), 0);
+  const h1 = seed % 360;
+  const h2 = (seed * 37) % 360;
+  const root = document.documentElement;
+  root.style.setProperty('--orb-primary', `hsl(${h1},100%,62%)`);
+  root.style.setProperty('--orb-secondary', `hsl(${h2},92%,48%)`);
+  root.style.setProperty('--kob-voice-primary', `hsl(${h1} 100% 55%)`);
+  root.style.setProperty('--kob-voice-secondary', `hsl(${h2} 90% 45%)`);
+  root.dataset.diName = safe;
+  root.dataset.arch = safe;
+  root.dataset.seed = String(seed);
+  root.dataset.hue1 = String(h1);
+  root.dataset.hue2 = String(h2);
+
+  window.dispatchEvent(new CustomEvent('di:interface:update', {
+    detail: { name: safe, key: activeKey ? { id: activeKey.id, name: activeKey.name, active: true } : null, seed, h1, h2 }
+  }));
+}
+
+/* =============================================================
+   SECURITY UI
+   ============================================================= */
+function updateSecurityUI() {
+  if (!els.vaultStatusText || !els.lockVaultBtn) return;
+  if (SESSION_PASSWORD) {
+    els.vaultStatusText.textContent = 'Cofre Protegido (Destrancado)';
+    els.lockVaultBtn.textContent = 'TRANCAR';
+  } else if (STATE.isEncrypted) {
+    els.vaultStatusText.textContent = 'Cofre Trancado';
+    els.lockVaultBtn.textContent = 'REDEFINIR';
+  } else {
+    els.vaultStatusText.textContent = 'Cofre Aberto (Sem senha)';
+    els.lockVaultBtn.textContent = 'CRIAR SENHA';
+  }
+}
+
+/* =============================================================
+   KEYS ENGINE
+   ============================================================= */
+function renderKeysList() {
+  if (!els.keyList) return;
+  els.keyList.innerHTML = '';
+  if (STATE.keys.length === 0) {
+    els.keyList.innerHTML = `<div style="color:rgba(255,255,255,.3);text-align:center;padding:20px">Nenhuma chave armazenada.</div>`;
+    return;
+  }
+  STATE.keys.forEach(key => {
+    const div = document.createElement('div');
+    div.className = `key-item ${key.active ? 'active-item' : ''}`;
+    div.innerHTML = `
+      <div class="meta" style="flex:1">
+        <div style="font-weight:700;font-size:.9rem">${escapeHtml(key.name)}</div>
+      </div>
+      <div class="actions">
+        ${!key.active
+          ? `<button type="button" class="small-btn" data-action="activate-key" data-key-id="${escapeHtml(key.id)}">ATIVAR</button>`
+          : `<span style="font-size:.7rem;font-weight:700;color:var(--orb-primary);margin-right:10px">ATIVA</span>`}
+        <button type="button" class="small-btn danger" data-action="remove-key" data-key-id="${escapeHtml(key.id)}" aria-label="Remover chave">
+          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/>
+            <path d="M8 4V3c0-1 1-2 2-2h4c1 0 2 1 2 2v1"/>
+            <line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>
+          </svg>
+        </button>
+      </div>
+    `;
+    els.keyList.appendChild(div);
+  });
+}
+
+function addKey() {
+  const name = els.keyName ? els.keyName.value.trim() : '';
+  const token = els.keyToken ? els.keyToken.value.trim() : '';
+  if (!name) { showToaster('Nome obrigatório', 'error'); return; }
+  const newKey = { id: Date.now().toString(36), name, token, active: STATE.keys.length === 0 };
+  STATE.keys.push(newKey);
+  if (newKey.active && newKey.token) {
+    kblxMemoriaCard.setItem('di_apiKey', newKey.token);
+    apiKey = newKey.token;
+  }
+  saveData(); renderKeysList(); updateInterface(STATE.user);
+  if (els.keyName) els.keyName.value = '';
+  if (els.keyToken) els.keyToken.value = '';
+  showToaster('Chave adicionada!', 'success');
+}
+
+function removeKey(id) {
+  if (!confirm('Remover chave permanentemente?')) return;
+  const removed = STATE.keys.find(key => key.id === id);
+  STATE.keys = STATE.keys.filter(key => key.id !== id);
+  if (removed?.active) { kblxMemoriaCard.removeItem('di_apiKey'); apiKey = ''; }
+  saveData(); renderKeysList(); updateInterface(STATE.user);
+}
+
+function setActiveKey(id) {
+  let activatedToken = null;
+  STATE.keys.forEach(key => {
+    key.active = key.id === id;
+    if (key.active) activatedToken = key.token;
+  });
+  if (activatedToken) {
+    kblxMemoriaCard.setItem('di_apiKey', activatedToken);
+    apiKey = activatedToken;
+    if (els.apiKeyInput) els.apiKeyInput.value = activatedToken;
+    showToaster('Chave sincronizada com o Chat.', 'success');
+  } else {
+    kblxMemoriaCard.removeItem('di_apiKey');
+    apiKey = '';
+  }
+  saveData(); renderKeysList(); updateInterface(STATE.user);
+}
+window.removeKey = removeKey;
+window.setActiveKey = setActiveKey;
+
+/* =============================================================
+   VAULT
+   ============================================================= */
+function openManager() {
+  if (STATE.isEncrypted && !SESSION_PASSWORD) {
+    if (els.vaultModal) {
+      els.vaultModal.style.display = 'flex';
+      els.vaultModal.setAttribute('aria-hidden', 'false');
+    }
+    els.vaultPass?.focus();
+  } else if (els.keysModal) {
+    els.keysModal.style.display = 'flex';
+    els.keysModal.setAttribute('aria-hidden', 'false');
+  }
+}
+function closeKeysManager() {
+  if (els.keysModal) {
+    els.keysModal.style.display = 'none';
+    els.keysModal.setAttribute('aria-hidden', 'true');
+  }
+}
+function closeVaultModal() {
+  if (els.vaultModal) {
+    els.vaultModal.style.display = 'none';
+    els.vaultModal.setAttribute('aria-hidden', 'true');
+  }
+}
+
+els.vaultUnlock?.addEventListener('click', async () => {
+  const pass = els.vaultPass?.value || '';
+  if (!pass) { showToaster('Digite a senha.', 'error'); return; }
+  try {
+    const decrypted = await CRYPTO.decrypt(STATE.encryptedData, pass);
+    SESSION_PASSWORD = pass;
+    STATE.keys = decrypted.keys || [];
+    STATE.user = kblxMemoriaCard.getItem('di_userName') || decrypted.user || 'Convidado';
+    const active = STATE.keys.find(key => key.active);
+    if (active && active.token) {
+      kblxMemoriaCard.setItem('di_apiKey', active.token);
+      apiKey = active.token;
+    }
+    if (STATE.user) {
+      kblxMemoriaCard.setItem('di_userName', STATE.user);
+      userName = STATE.user;
+    }
+    closeVaultModal();
+    if (els.keysModal) {
+      els.keysModal.style.display = 'flex';
+      els.keysModal.setAttribute('aria-hidden', 'false');
+    }
+    if (els.vaultPass) els.vaultPass.value = '';
+    renderKeysList(); updateInterface(STATE.user); updateSecurityUI();
+    showToaster('Cofre destrancado.', 'success');
+  } catch (error) {
+    showToaster('Senha incorreta.', 'error');
+  }
+});
+
+els.lockVaultBtn?.addEventListener('click', () => {
+  if (!SESSION_PASSWORD && !STATE.isEncrypted) {
+    const newPass = prompt('Defina uma senha para o Cofre:');
+    if (newPass) {
+      SESSION_PASSWORD = newPass;
+      saveData();
+      showToaster('Cofre protegido.', 'success');
+    }
+  } else if (SESSION_PASSWORD) {
+    SESSION_PASSWORD = null;
+    closeKeysManager();
+    showToaster('Sessão do cofre encerrada.', 'success');
+  } else {
+    showToaster('Cofre já criptografado. Desbloqueie para redefinir.', 'error');
+  }
+  updateSecurityUI();
+});
+
+els.vaultCancel?.addEventListener('click', closeVaultModal);
+els.closeKeysBtn?.addEventListener('click', closeKeysManager);
+els.addKeyBtn?.addEventListener('click', addKey);
+
+els.keyList?.addEventListener('click', event => {
+  const button = event.target.closest('[data-action]');
+  if (!button) return;
+  const id = button.dataset.keyId;
+  if (button.dataset.action === 'activate-key') setActiveKey(id);
+  if (button.dataset.action === 'remove-key') removeKey(id);
+});
+
+/* =============================================================
+   MODE ENGINE — card | orb | hud | dock-bottom
+   ============================================================= */
+let state = {
+  isOrb: false,
+  isHud: false,
+  isDockBottom: false,
+  isDragging: false,
+  timer: null,
+  startX: 0,
+  startY: 0,
+  dragOffsetX: 0,
+  dragOffsetY: 0,
+  pointerId: null
+};
+const HUD_SNAP_THRESHOLD = 60;
+const DOCK_SNAP_THRESHOLD = 60;
+const LONG_PRESS_MS = 350;
+
+function updateModeButtons(mode) {
+  [els.btnModeCard, els.btnModeOrb, els.btnModeHud, els.btnModeDock]
+    .forEach(button => button?.classList.remove('active-mode'));
+  const map = {
+    'card': els.btnModeCard,
+    'orb': els.btnModeOrb,
+    'hud': els.btnModeHud,
+    'dock-bottom': els.btnModeDock
+  };
+  map[mode]?.classList.add('active-mode');
+}
+
+function revertToCard() {
+  state.isOrb = false;
+  state.isHud = false;
+  state.isDockBottom = false;
+  els.card.style.transition = 'all .5s var(--ease-smooth)';
+  els.card.style.left = '';
+  els.card.style.top = '';
+  els.card.style.width = '';
+  els.card.style.height = '';
+  els.card.style.transform = '';
+  els.card.classList.remove('orb', 'hud', 'dock-bottom', 'closed');
+  els.card.dataset.mode = 'card';
+  setTimeout(() => { if (els.card.dataset.mode === 'card') els.card.classList.add('content-visible'); }, 300);
+}
+
+function setMode(mode, isInitialLoad = false) {
+  if (!els.card) return;
+  cancelDeltaPreview();
+  els.card.getAnimations().forEach(animation => animation.cancel());
+  els.card.classList.remove('animating');
+  els.card.style.removeProperty('--delta-drag-y');
+  els.card.classList.toggle('delta-docked', mode === 'button-dock');
+  els.card.inert = mode === 'button-dock';
+  deltaDock.setAttribute('aria-expanded', String(mode !== 'button-dock'));
+  if (mode === 'button-dock') {
+    revertToCard();
+    els.card.dataset.mode = mode;
+    if (!isInitialLoad) saveUIState();
+    return;
+  }
+  updateModeButtons(mode);
+
+  if (mode === 'card') {
+    revertToCard();
+  } else if (mode === 'orb') {
+    state.isOrb = true;
+    state.isHud = false;
+    state.isDockBottom = false;
+    els.card.classList.add('orb', 'closed');
+    els.card.classList.remove('hud', 'dock-bottom', 'content-visible');
+    els.card.style.transform = 'none';
+    clampDeltaOrb();
+  } else if (mode === 'hud') {
+    state.isHud = true;
+    state.isOrb = false;
+    state.isDockBottom = false;
+    els.card.classList.add('hud', 'closed');
+    els.card.classList.remove('orb', 'dock-bottom', 'content-visible');
+    els.card.style.top = '';
+    els.card.style.left = '';
+    els.card.style.transform = '';
+  } else if (mode === 'dock-bottom') {
+    state.isDockBottom = true;
+    state.isHud = false;
+    state.isOrb = false;
+    els.card.classList.add('dock-bottom', 'closed');
+    els.card.classList.remove('orb', 'hud', 'content-visible');
+    els.card.style.top = '';
+    els.card.style.left = '';
+    els.card.style.transform = '';
+  }
+  els.card.dataset.mode = mode;
+  if (!isInitialLoad) saveUIState();
+}
+window.setMode = setMode;
+
+/* =============================================================
+   CARD TOGGLE
+   ============================================================= */
+function toggleCardState() {
+  if (els.card.classList.contains('animating')) return;
+  const isClosed = els.card.classList.contains('closed');
+  els.card.classList.add('animating');
+  if (isClosed) {
+    els.card.classList.remove('closed');
+    els.card.animate(
+      [{ transform: 'scale(.95)', opacity: .8 }, { transform: 'scale(1)', opacity: 1 }],
+      { duration: 400 }
+    ).onfinish = () => {
+      els.card.classList.remove('animating');
+      els.card.classList.add('content-visible');
+    };
+  } else {
+    els.card.classList.remove('content-visible');
+    els.card.animate(
+      [{ transform: 'translateY(0)', opacity: 1 }, { transform: 'translateY(10px)', opacity: 1 }],
+      { duration: 200 }
+    ).onfinish = () => {
+      els.card.classList.add('closed');
+      els.card.classList.remove('animating');
+    };
+  }
+}
+
+/* =============================================================
+   DELTA SNAP · POINTER ENGINE
+   ============================================================= */
+let suppressHeaderClickUntil = 0;
+let gestureMoved = false;
+let gestureAvatar = false;
+let lastPointer = null;
+
+function clearSnapHints() {
+  els.snapZone?.classList.remove('active');
+  els.snapZoneBottom?.classList.remove('active');
+  deltaDock.classList.remove('near');
+}
+
+function snapTarget(x, y) {
+  const rect = deltaDock.getBoundingClientRect();
+  // A bolinha central é um alvo pequeno e explícito. As bordas continuam livres.
+  if (x >= rect.left - 3 && x <= rect.right + 3 &&
+      y >= rect.top - 3 && y <= rect.bottom + 3) return 'button-dock';
+  if (y <= HUD_SNAP_THRESHOLD) return 'hud';
+  if (y >= innerHeight - DOCK_SNAP_THRESHOLD) return 'dock-bottom';
+  return null;
+}
+
+function showSnapHint(x, y) {
+  const target = snapTarget(x, y);
+  els.snapZone?.classList.toggle('active', target === 'hud');
+  els.snapZoneBottom?.classList.toggle('active', target === 'dock-bottom');
+  deltaDock.classList.toggle('near', target === 'button-dock');
+}
+
+function transmuteToOrb(event) {
+  if (!event || state.pointerId !== event.pointerId) return;
+  clearTimeout(state.timer);
+  state.timer = null;
+  gestureMoved = true;
+  const x = event.clientX, y = event.clientY;
+  els.card.style.transition = 'none';
+  els.card.getAnimations().forEach(animation => animation.cancel());
+  els.card.classList.remove('animating');
+  els.card.classList.add('orb', 'closed');
+  els.card.classList.remove('hud', 'dock-bottom', 'content-visible');
+  els.card.style.removeProperty('--delta-drag-y');
+  els.card.style.transform = 'none';
+  els.card.style.left = `${x - 34}px`;
+  els.card.style.top = `${y - 34}px`;
+  state.isOrb = true;
+  state.isHud = false;
+  state.isDockBottom = false;
+  state.isDragging = true;
+  state.dragOffsetX = 34;
+  state.dragOffsetY = 34;
+  els.card.dataset.mode = 'orb';
+  try { els.card.setPointerCapture(event.pointerId); } catch (_) {}
+  updateModeButtons('orb');
+  showSnapHint(x, y);
+}
+
+function handleStart(event) {
+  if (event.button !== 0 || state.pointerId !== null || !event.isPrimary) return;
+  if (event.target.closest('input, textarea, select, button, summary, a, .orb-menu-trigger')) return;
+  const isFloat = state.isOrb || state.isHud || state.isDockBottom;
+  if (!isFloat && !els.header?.contains(event.target)) return;
+  cancelDeltaPreview();
+  state.startX = event.clientX;
+  state.startY = event.clientY;
+  state.pointerId = event.pointerId;
+  lastPointer = event;
+  gestureMoved = false;
+  gestureAvatar = Boolean(event.target.closest('#avatarTarget'));
+  state.isDragging = false;
+  if (state.isOrb) {
+    const rect = els.card.getBoundingClientRect();
+    state.dragOffsetX = event.clientX - rect.left;
+    state.dragOffsetY = event.clientY - rect.top;
+  } else if (!isFloat) {
+    state.timer = setTimeout(() => transmuteToOrb(lastPointer), LONG_PRESS_MS);
+  }
+}
+
+function handleMove(event) {
+  if (state.pointerId !== event.pointerId) return;
+  lastPointer = event;
+  const dx = event.clientX - state.startX;
+  const dy = event.clientY - state.startY;
+  if (!gestureMoved && Math.hypot(dx, dy) < 8) return;
+  if (!gestureMoved) {
+    gestureMoved = true;
+    clearTimeout(state.timer);
+    state.timer = null;
+    if (!state.isOrb) transmuteToOrb(event);
+    else {
+      state.isDragging = true;
+      els.card.style.transition = 'none';
+      try { els.card.setPointerCapture(event.pointerId); } catch (_) {}
+    }
+  }
+  if (!state.isDragging) return;
+  if (event.cancelable) event.preventDefault();
+  els.card.style.left = `${event.clientX - state.dragOffsetX}px`;
+  els.card.style.top = `${event.clientY - state.dragOffsetY}px`;
+  showSnapHint(event.clientX, event.clientY);
+}
+
+function handleEnd(event) {
+  if (state.pointerId !== event.pointerId) return;
+  clearTimeout(state.timer);
+  state.timer = null;
+  const moved = gestureMoved;
+  const wasDragging = state.isDragging;
+  state.isDragging = false;
+  state.pointerId = null;
+  lastPointer = null;
+  try { if (els.card.hasPointerCapture(event.pointerId)) els.card.releasePointerCapture(event.pointerId); } catch (_) {}
+  clearSnapHints();
+  if (moved || wasDragging) {
+    suppressHeaderClickUntil = performance.now() + 450;
+    const target = snapTarget(event.clientX, event.clientY);
+    if (target) setMode(target);
+    else { clampDeltaOrb(); saveUIState(); }
+    els.card.style.transition = '';
+  } else if (!state.isOrb && !state.isHud && !state.isDockBottom && !gestureAvatar) {
+    toggleCardState();
+  }
+  gestureMoved = false;
+}
+
+els.card?.addEventListener('pointerdown', handleStart, { passive: false });
+window.addEventListener('pointermove', handleMove, { passive: false });
+window.addEventListener('pointerup', handleEnd, { passive: false });
+els.card?.addEventListener('click', event => {
+  if (performance.now() < suppressHeaderClickUntil && !event.target.closest('button,input,textarea,select,summary')) {
+    event.stopImmediatePropagation();
+    event.preventDefault();
+  }
+}, true);
+
+
+/* =============================================================
+   UI HELPERS
+   ============================================================= */
+function escapeHtml(value) {
+  if (value === null || value === undefined) return '';
+  return String(value).replace(/[&<>"']/g, char => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  })[char]);
+}
+
+function showToaster(text, type = 'default') {
+  const wrap = document.getElementById('toasterWrap');
+  if (!wrap) return;
+  const toaster = document.createElement('div');
+  toaster.className = `toaster ${type}`;
+  toaster.textContent = text;
+  wrap.appendChild(toaster);
+  setTimeout(() => toaster.classList.add('show'), 10);
+  setTimeout(() => {
+    toaster.classList.remove('show');
+    setTimeout(() => toaster.remove(), 300);
+  }, 2500);
+}
+
+function toggleSection(id, forceOpen = false) {
+  const element = document.getElementById(id);
+  if (!element) return;
+  const hidden = element.classList.contains('activation-hidden');
+  if (!hidden && !forceOpen) {
+    element.querySelectorAll('details[open]').forEach(detail => { detail.open = false; });
+  }
+  if (forceOpen && !hidden) return;
+  if (forceOpen) {
+    element.classList.remove('activation-hidden');
+    element.classList.add('activation-open');
+  } else {
+    element.classList.toggle('activation-hidden', !hidden);
+    element.classList.toggle('activation-open', hidden);
+  }
+}
+window.toggleSection = toggleSection;
+
+/* =============================================================
+   INPUT SYNC
+   ============================================================= */
+function commitKardName() {
+  const value = els.input?.value.trim() || 'Convidado';
+  if (value !== STATE.user) {
+    updateInterface(value);
+    saveData();
+  } else if (els.input) {
+    els.input.value = value;
+    els.input.dataset.guest = String(value === 'Convidado');
+  }
+}
+els.input?.addEventListener('focus', () => {
+  cancelDeltaPreview();
+  if (els.input.value === 'Convidado') els.input.select();
+});
+els.input?.addEventListener('blur', commitKardName);
+els.input?.addEventListener('input', () => {
+  els.input.dataset.guest = String(!els.input.value.trim() || els.input.value.trim() === 'Convidado');
+});
+els.input?.addEventListener('keydown', event => {
+  if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); els.input.blur(); }
+  if (event.key === 'Escape') { els.input.value = STATE.user; els.input.blur(); }
+});
+
+/* Crystal bridge: local only, no automatic network request. */
+const CRYSTAL_KEY = 'di_crystal_last';
+const crystalInput = document.getElementById('kardMessageInput');
+const crystalSend = document.getElementById('crystalSend');
+const crystalLast = document.getElementById('crystalLast');
+const crystalText = document.getElementById('crystalText');
+let lastCrystal = null;
+function renderCrystal(record) {
+  if (!record || typeof record.text !== 'string') return;
+  lastCrystal = record;
+  crystalText.textContent = record.text;
+  crystalLast.hidden = false;
+}
+try { renderCrystal(JSON.parse(kblxMemoriaCard.getItem(CRYSTAL_KEY) || 'null')); } catch (_) {}
+function crystalize(text) {
+  const value = String(text || '').trim();
+  if (!value) return null;
+  commitKardName();
+  const record = { text: value, user: STATE.user, createdAt: new Date().toISOString() };
+  let saved = false;
+  try { kblxMemoriaCard.setItem(CRYSTAL_KEY, JSON.stringify(record)); saved = true; } catch (_) {}
+  renderCrystal(record);
+  window.dispatchEvent(new CustomEvent('di:message:crystallized', { detail: { ...record } }));
+  showToaster(saved ? 'Mensagem cristalizada neste aparelho.' : 'Mensagem cristalizada nesta sessão.', 'success');
+  return record;
+}
+window.KardCrystal = { submit: crystalize, last: () => lastCrystal ? { ...lastCrystal } : null };
+crystalInput.addEventListener('focus', cancelDeltaPreview);
+crystalInput.addEventListener('input', () => { crystalSend.disabled = !crystalInput.value.trim(); });
+document.getElementById('crystalForm').addEventListener('submit', event => {
+  event.preventDefault();
+  if (crystalize(crystalInput.value)) { crystalInput.value = ''; crystalSend.disabled = true; }
+});
+crystalInput.addEventListener('keydown', event => {
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    document.getElementById('crystalForm').requestSubmit();
+  }
+});
+document.getElementById('crystalCopy').addEventListener('click', async () => {
+  if (!lastCrystal) return;
+  try { await navigator.clipboard.writeText(lastCrystal.text); showToaster('Mensagem copiada.', 'success'); }
+  catch (_) { showToaster('Não foi possível copiar. Selecione o texto.', 'error'); }
+});
+
+els.copyActBtn?.addEventListener('click', async () => {
+  const text = els.actPre?.innerText || '';
+  try {
+    await navigator.clipboard.writeText(text);
+    showToaster('Ativação copiada', 'success');
+  } catch (_) {
+    try {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      textarea.remove();
+      showToaster('Ativação copiada', 'success');
+    } catch (error) {
+      showToaster('Erro ao copiar ativação', 'error');
+    }
+  }
+});
+
+els.saveSystemBtn?.addEventListener('click', () => {
+  infodoseName = els.infodoseNameInput?.value.trim() || '';
+  const newKey = els.apiKeyInput?.value.trim() || '';
+  const newModel = els.modelSelect?.value.trim() || '';
+  if (newKey) {
+    apiKey = newKey;
+    kblxMemoriaCard.setItem('di_apiKey', apiKey);
+    const active = STATE.keys.find(key => key.active);
+    if (active) { active.token = newKey; saveData(); }
+  }
+  modelName = newModel || modelName;
+  kblxMemoriaCard.setItem('di_modelName', modelName);
+  kblxMemoriaCard.setItem('di_infodoseName', infodoseName);
+  toggleSection('systemCard', false);
+  showToaster('Configurações salvas.', 'success');
+});
+
+/* =============================================================
+   MODE BUTTONS
+   ============================================================= */
+els.btnModeCard?.addEventListener('click', () => setMode('card'));
+els.btnModeOrb?.addEventListener('click', () => setMode('orb'));
+els.btnModeHud?.addEventListener('click', () => setMode('hud'));
+els.btnModeDock?.addEventListener('click', () => setMode('dock-bottom'));
+
+/* =============================================================
+   HEADER / MENU / CONTEXT
+   ============================================================= */
+function kblxOrbeNoKard(acao) {
+  const iframe = document.getElementById('kblx-orbe-kard-4l');
+  iframe?.contentWindow?.postMessage({rota:'KBLX-KARD-ORBE-4L',acao,nome:els.avatarTgt?.dataset.kblxNome}, '*');
+}
+document.getElementById('kblx-orbe-kard-4l')?.addEventListener('load', () => kblxOrbeNoKard('identidade'));
+addEventListener('message', ({source,origin,data}) => {
+  if(origin!=='null' || source!==document.getElementById('kblx-orbe-kard-4l')?.contentWindow ||
+     !data || data.rota!=='KBLX-KARD-ORBE-4L' || !/^[A-Z]{3,12}$/.test(data.arquetipo) ||
+     !/^0x[0-9A-F]{2}$/i.test(data.opcode) || !/^\d{3,4}$/.test(data.hz) ||
+     !Array.isArray(data.matizes) || data.matizes.length!==3 ||
+     !data.matizes.every(h=>Number.isInteger(h)&&h>=0&&h<360)) return;
+  const slot=els.avatarTgt;
+  Object.assign(slot.dataset,{kblxArquetipo:data.arquetipo,kblxOpcode:data.opcode,kblxHz:data.hz});
+  ['--kb-nh','--kb-ah','--kb-mh'].forEach((k,i)=>slot.style.setProperty(k,data.matizes[i]));
+  slot.dispatchEvent(new CustomEvent('kblx:orbe:estado',{bubbles:true,detail:{
+    arquetipo:data.arquetipo, opcode:data.opcode, hz:Number(data.hz), matizes:data.matizes
+  }}));
+});
+els.avatarTgt?.addEventListener('keydown', event => {
+  if (event.key === 'ArrowRight') { event.preventDefault(); kblxOrbeNoKard('rodar'); }
+  else if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); els.avatarTgt.click(); }
+});
+els.avatarTgt?.addEventListener('click', event => {
+  if (event.shiftKey) { event.stopPropagation(); kblxOrbeNoKard('rodar'); return; }
+  event.stopPropagation();
+  if (!state.isOrb && !state.isHud && !state.isDockBottom) openManager();
+});
+
+els.orbMenuTrigger?.addEventListener('click', event => {
+  event.stopPropagation();
+  setMode('card');
+  toggleSection('systemCard', true);
+});
+
+els.hudMenuBtn?.addEventListener('click', event => {
+  event.stopPropagation();
+  setMode('card');
+  toggleSection('systemCard', true);
+});
+
+els.header?.addEventListener('click', event => {
+  if ((state.isHud || state.isDockBottom) && !state.isDragging && !event.target.closest('.hud-menu-btn')) {
+    setMode('card');
+  }
+});
+
+els.card?.addEventListener('contextmenu', event => {
+  if (state.pointerId !== null || gestureMoved) { event.preventDefault(); return; }
+  if (state.isOrb || state.isHud || state.isDockBottom) {
+    event.preventDefault();
+    setMode('card');
+  }
+});
+
+/* =============================================================
+   SECTION BUTTONS
+   ============================================================= */
+document.getElementById('activationToggle')?.addEventListener('click', () => toggleSection('activationCard'));
+document.getElementById('systemToggle')?.addEventListener('click', () => toggleSection('systemCard'));
+
+[['activationToggle','activationCard'],['systemToggle','systemCard']].forEach(([triggerId, targetId]) => {
+  document.getElementById(triggerId)?.addEventListener('keydown', event => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      toggleSection(targetId);
+    }
+  });
+});
+
+/* =============================================================
+   FIRST PREVIEW / FORCE PREVIEW / RESTORE
+   ============================================================= */
+function showFirstRunPreviewIfNeeded() {
+  try {
+    if (kblxMemoriaCard.getItem(FIRST_PREVIEW_KEY)) return;
+    if (state.isOrb || state.isHud || state.isDockBottom) return;
+    const raw = kblxMemoriaCard.getItem(UI_STATE_KEY);
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.mode === 'orb') return;
+      } catch (_) {}
+    }
+    els.card?.classList.add('closed');
+    if (els.smallPreview) {
+      els.smallPreview.style.display = 'flex';
+      els.smallPreview.style.opacity = '0';
+      requestAnimationFrame(() => {
+        els.smallPreview.style.transition = 'opacity 260ms ease-out';
+        els.smallPreview.style.opacity = '1';
+      });
+    }
+    els.card?.classList.remove('content-visible');
+    kblxMemoriaCard.setItem(FIRST_PREVIEW_KEY, '1');
+    saveUIState();
+  } catch (error) {
+    console.error('First preview error:', error);
+  }
+}
+
+function forceSmallPreview() {
+  state.isOrb = false;
+  state.isHud = false;
+  state.isDockBottom = false;
+  els.card?.classList.remove('orb', 'hud', 'dock-bottom');
+  els.card?.classList.add('closed');
+  els.card?.classList.remove('content-visible');
+  if (!els.card) return;
+  els.card.style.left = '';
+  els.card.style.top = '';
+  els.card.style.transform = '';
+  els.card.style.opacity = '0';
+  els.card.style.transition = 'opacity 400ms ease';
+  els.card.dataset.mode = 'card';
+  requestAnimationFrame(() => { els.card.style.opacity = '1'; });
+}
+
+function restoreSavedMode(mode, left, top) {
+  if (!els.card) return;
+  els.card.style.transition = 'all 600ms var(--ease-smooth)';
+  if (mode === 'button-dock') {
+    setMode(mode);
+  } else if (mode === 'orb') {
+    if (left) els.card.style.left = left;
+    if (top) els.card.style.top = top;
+    setMode('orb');
+  } else if (mode === 'hud') {
+    setMode('hud');
+  } else if (mode === 'dock-bottom') {
+    setMode('dock-bottom');
+  } else {
+    setMode('card');
+    els.card.classList.remove('closed');
+    els.card.classList.add('content-visible');
+  }
+}
+
+/* =============================================================
+   CLOCK / PORTAL
+   ============================================================= */
+function updateClock() {
+  if (!els.clock) return;
+  els.clock.textContent = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+}
+updateClock();
+setInterval(updateClock, 1000);
+
+function goToIndex() {
+  const target = document.body.dataset.portalTarget || KARD_CONFIG.portalHtml;
+  try { window.location.href = target; }
+  catch (error) { console.error('Portal navigation error:', error); }
+}
+window.goToIndex = goToIndex;
+
+window.addEventListener('di:interface:update', () => {
+  document.documentElement.dataset.diReady = 'true';
+});
+
+/* =============================================================
+   GLOBAL API
+   ============================================================= */
+window.FUSION_CORE = {
+  version: 'MONOLITH-v1-Delta5-B-ASCII',
+  state: STATE,
+  ui: state,
+  elements: els,
+  crypto: CRYPTO,
+  updateInterface,
+  updateSecurityUI,
+  renderKeysList,
+  saveData,
+  loadData,
+  saveUIState,
+  loadUIState,
+  setMode,
+  toggleSection,
+  openManager,
+  showToaster,
+  makeOrbAvatar,
+  createAsciiActivation,
+  root369
+};
+
+/* =============================================================
+   DELTA 1 · AUTH / DOCK / RESET
+   ============================================================= */
+const KARD_CONFIG = {
+  supabaseUrl: 'https://rxiwpbftgkwzmppjiivl.supabase.co',
+  supabasePublishableKey: '', // Fallback: somente a chave pública, se config.js usar outro contrato.
+  userHtml: './user.html',
+  redirectTo: '',
+  portalHtml: './index.html'
+};
+window.KardConfig = KARD_CONFIG;
+const deltaDock = document.getElementById('deltaDock');
+document.getElementById('deltaVaultBtn')?.addEventListener('click', openManager);
+
+let deltaPreviewTimer = null;
+function cancelDeltaPreview() {
+  clearTimeout(deltaPreviewTimer);
+  deltaPreviewTimer = null;
+}
+function clampDeltaOrb() {
+  if (!state.isOrb) return;
+  const x = parseFloat(els.card.style.left), y = parseFloat(els.card.style.top);
+  els.card.style.left = `${Math.max(8, Math.min(Number.isFinite(x) ? x : innerWidth/2-34, innerWidth-76))}px`;
+  els.card.style.top = `${Math.max(8, Math.min(Number.isFinite(y) ? y : innerHeight/2-34, innerHeight-76))}px`;
+}
+function updateDeltaHeartbeat(authenticated) {
+  document.getElementById('heartbeatText').textContent = !navigator.onLine ? 'OFFLINE' : authenticated ? 'AUTH' : 'LOCAL';
+}
+// Toque direto no dock (Safari / touch): não depende de click sintético.
+let dockTouch = null;
+let lastDockTouch = -Infinity;
+function toggleDeltaDock() {
+  setMode(els.card.classList.contains('delta-docked') ? 'card' : 'button-dock');
+}
+deltaDock.addEventListener('pointerdown', event => {
+  if (event.pointerType === 'touch' || event.pointerType === 'pen') {
+    dockTouch = {id: event.pointerId, x: event.clientX, y: event.clientY};
+  }
+});
+deltaDock.addEventListener('pointercancel', () => { dockTouch = null; });
+deltaDock.addEventListener('pointerup', event => {
+  if (!dockTouch || dockTouch.id !== event.pointerId) return;
+  const moved = Math.hypot(event.clientX-dockTouch.x, event.clientY-dockTouch.y);
+  dockTouch = null;
+  if (moved > 10) return;
+  lastDockTouch = performance.now();
+  toggleDeltaDock();
+});
+deltaDock.addEventListener('click', event => {
+  if (event.detail !== 0 && performance.now() - lastDockTouch < 700) return;
+  toggleDeltaDock();
+});
+document.getElementById('kardResetBtn').addEventListener('click', () => {
+  cancelDeltaPreview();
+  kblxMemoriaCard.removeItem(UI_STATE_KEY);
+  kblxMemoriaCard.removeItem(FIRST_PREVIEW_KEY);
+  const target = new URL(KARD_CONFIG.userHtml, location.href);
+  if (['http:', 'https:', 'file:'].includes(target.protocol)) location.assign(target.href);
+});
+document.getElementById('fusionGoBtn').addEventListener('click', goToIndex);
+window.addEventListener('resize', clampDeltaOrb);
+window.addEventListener('pointercancel', event => {
+  if (event.pointerId !== state.pointerId) return;
+  clearTimeout(state.timer);
+  state.timer = null;
+  state.isDragging = false;
+  state.pointerId = null;
+  lastPointer = null;
+  gestureMoved = false;
+  suppressHeaderClickUntil = performance.now() + 450;
+  els.card.style.transition = '';
+  els.card.style.removeProperty('--delta-drag-y');
+  els.snapZone?.classList.remove('active');
+  els.snapZoneBottom?.classList.remove('active');
+  deltaDock.classList.remove('near');
+  clampDeltaOrb();
+  saveUIState();
+});
+// 06 · PORTAL 07 AUTH BRIDGE — vendor/supabase.js + config.js, sem CDN.
+(function initPortal07AuthBridge() {
+// Os IDs abaixo seguem o HTML do Portal 07, sem importar o seu motor de estante.
+const auth = {
+  form: byId('kblx-form'), email: byId('kb-fin'), password: byId('kblx-vdr-senha'),
+  name: byId('kblx-vdr-nome'), submit: byId('kblx-submit'), google: byId('kblx-google'),
+  signup: byId('kblx-cadastrar'), recover: byId('kblx-recuperar'), back: byId('kblx-voltar'),
+  profile: byId('kblx-conta'), logout: byId('kblx-sair'), message: byId('kblx-status'),
+  badge: byId('authBadge')
+};
+let client = null;
+let lastAuthUser = null;
+let authMode = 'login';
+let authBusy = false;
+let authReady = false;
+let recoveryPending = new URLSearchParams(location.hash.slice(1)).get('type') === 'recovery';
+const authStatus = text => { auth.message.textContent = text; };
+const authButtons = [auth.submit, auth.google, auth.signup, auth.recover, auth.back, auth.logout];
+
+// Nunca aceita service_role ou sb_secret. O config.js deve conter apenas dados públicos.
+function isPublicSupabaseKey(key) {
+  if (typeof key !== 'string') return false;
+  if (key.startsWith('sb_publishable_')) return true;
+  try {
+    const part = key.split('.')[1];
+    return JSON.parse(atob(part.replace(/-/g, '+').replace(/_/g, '/'))).role === 'anon';
+  } catch (_) { return false; }
+}
+
+function resolvePortalConfig() {
+  // Alguns scripts clássicos declaram const em vez de propriedades de window.
+  const globals = [
+    typeof SUPABASE_URL !== 'undefined' ? { url: SUPABASE_URL } : null,
+    typeof SUPABASE_ANON_KEY !== 'undefined' ? { anonKey: SUPABASE_ANON_KEY } : null,
+    typeof SUPABASE_PUBLISHABLE_KEY !== 'undefined' ? { publishableKey: SUPABASE_PUBLISHABLE_KEY } : null,
+    typeof SUPABASE_KEY !== 'undefined' ? { anonKey: SUPABASE_KEY } : null,
+    typeof KBLX_PUBLIC_CONFIG !== 'undefined' ? KBLX_PUBLIC_CONFIG : null,
+    typeof KBLX_PORTAL_CONFIG !== 'undefined' ? KBLX_PORTAL_CONFIG : null,
+    typeof KBLX_CONFIG !== 'undefined' ? KBLX_CONFIG : null,
+    typeof PORTAL_CONFIG !== 'undefined' ? PORTAL_CONFIG : null,
+    typeof SUPABASE_CONFIG !== 'undefined' ? SUPABASE_CONFIG : null,
+    typeof CONFIG !== 'undefined' ? CONFIG : null,
+    typeof config !== 'undefined' ? config : null
+  ];
+  const configs = [KARD_CONFIG, ...globals, ...Object.keys(window)
+    .filter(name => /config|kblx|supabase/i.test(name))
+    .map(name => { try { return window[name]; } catch (_) { return null; } })];
+  let key = '';
+  const fields = ['supabasePublishableKey','supabaseAnonKey','supabaseKey','publishableKey','anonKey',
+    'SUPABASE_PUBLISHABLE_KEY','SUPABASE_ANON_KEY','SUPABASE_KEY','supabase_publishable_key','supabase_anon_key',
+    'publishable_key','anon_key','anon','key'];
+  const urls = ['supabaseUrl','SUPABASE_URL','supabase_url','url','projectUrl'];
+  const expected = KARD_CONFIG.supabaseUrl.replace(/\/$/, '');
+  for (const object of configs) {
+    if (isPublicSupabaseKey(object)) { key ||= object; continue; }
+    if (!object || typeof object !== 'object') continue;
+    for (const entry of [object, object.supabase, object.auth, object.config]) {
+      if (!entry || typeof entry !== 'object') continue;
+      const url = urls.map(name => entry[name]).find(value => typeof value === 'string' && value.includes('.supabase.co'));
+      if (url && url.replace(/\/$/, '') !== expected) continue;
+      key ||= fields.map(name => entry[name]).find(isPublicSupabaseKey) || '';
+    }
+  }
+  return { url: expected, key };
+}
+
+function refreshAuthButtons() {
+  authButtons.forEach(button => { button.disabled = !authReady || authBusy; });
+}
+function setAuthMode(mode) {
+  authMode = mode;
+  auth.form.hidden = false;
+  auth.profile.hidden = true;
+  const signup = mode === 'signup', reset = mode === 'recover', change = mode === 'change';
+  byId('kblx-rotulo-nome').hidden = !signup;
+  byId('kblx-rotulo-email').hidden = change;
+  byId('kblx-rotulo-senha').hidden = reset;
+  auth.name.required = signup;
+  auth.email.required = !change;
+  auth.password.required = !reset;
+  auth.password.autocomplete = signup || change ? 'new-password' : 'current-password';
+  auth.password.minLength = signup || change ? 6 : 0;
+  auth.password.value = '';
+  auth.submit.textContent = signup ? 'Criar conta' : reset ? 'Enviar recuperação' : change ? 'Salvar nova senha' : 'Entrar';
+  byId('kblx-google-wrap').hidden = mode !== 'login';
+  byId('kblx-ou').hidden = mode !== 'login';
+  auth.signup.hidden = mode !== 'login';
+  auth.recover.hidden = mode !== 'login';
+  auth.back.hidden = mode === 'login' || change;
+  refreshAuthButtons();
+}
+function renderSession(session) {
+  const user = session?.user || null;
+  lastAuthUser = user?.id || null;
+  auth.badge.textContent = user ? 'CONECTADO' : authReady ? 'AUTH' : 'LOCAL';
+  updateDeltaHeartbeat(Boolean(user));
+  if (recoveryPending && user) {
+    setAuthMode('change');
+    setMode('card');
+    toggleSection('activationCard', true);
+    byId('kardAuthDetails').open = true;
+    authStatus('Defina sua nova senha.');
+    return;
+  }
+  if (user) {
+    auth.form.hidden = true;
+    auth.profile.hidden = false;
+    byId('kblx-conta-nome').textContent = user.user_metadata?.display_name || user.user_metadata?.full_name || user.user_metadata?.name || 'Conta conectada';
+    byId('kblx-conta-email').textContent = user.email || '';
+    authStatus('Sessão reconhecida pelo Supabase.');
+    auth.password.value = '';
+  } else {
+    setAuthMode('login');
+    authStatus(authReady ? 'Entre com e-mail e senha ou Google.' : 'Conexão local · aguardando configuração.');
+  }
+  window.dispatchEvent(new CustomEvent('di:auth:changed', { detail: { authenticated: Boolean(user), userId: lastAuthUser } }));
+}
+function redirectURL() { return KARD_CONFIG.redirectTo || location.origin + location.pathname; }
+async function connectPortalAuth() {
+  if (client) return client;
+  if (!['http:', 'https:'].includes(location.protocol) || !window.isSecureContext) throw new Error('Abra o Kard por HTTPS ou localhost para autenticar.');
+  if (!window.supabase?.createClient) throw new Error('SDK ausente: confira vendor/supabase.js na pasta do Portal.');
+  const {url, key} = resolvePortalConfig();
+  if (!key) throw new Error('Chave pública não reconhecida em config.js. Configure supabasePublishableKey em KARD_CONFIG.');
+  client = window.supabase.createClient(url, key, {auth: {persistSession: true, autoRefreshToken: true, detectSessionInUrl: true}});
+  client.auth.onAuthStateChange((event, session) => {
+    if (event === 'PASSWORD_RECOVERY') recoveryPending = true;
+    setTimeout(() => renderSession(session), 0);
+  });
+  const {data, error} = await client.auth.getSession();
+  if (error) { client = null; throw error; }
+  authReady = true;
+  refreshAuthButtons();
+  renderSession(data.session);
+  return client;
+}
+async function authAction(fn) {
+  if (authBusy || !authReady || !client) return;
+  authBusy = true;
+  refreshAuthButtons();
+  try { await fn(client); }
+  catch (error) { authStatus(error.message || 'Falha de autenticação.'); }
+  finally { authBusy = false; refreshAuthButtons(); }
+}
+auth.signup.addEventListener('click', () => { setAuthMode('signup'); authStatus('Crie sua conta.'); });
+auth.recover.addEventListener('click', () => { setAuthMode('recover'); authStatus('Informe o e-mail para recuperar sua senha.'); });
+auth.back.addEventListener('click', () => { setAuthMode('login'); authStatus('Entre com e-mail e senha ou Google.'); });
+auth.form.addEventListener('submit', event => {
+  event.preventDefault();
+  const email = auth.email.value.trim(), password = auth.password.value, mode = authMode;
+  authAction(async sdk => {
+    let result;
+    if (mode === 'signup') {
+      result = await sdk.auth.signUp({email, password, options: {data: {display_name: auth.name.value.trim(), full_name: auth.name.value.trim()}, emailRedirectTo: redirectURL()}});
+    } else if (mode === 'recover') {
+      result = await sdk.auth.resetPasswordForEmail(email, {redirectTo: redirectURL()});
+    } else if (mode === 'change') {
+      result = await sdk.auth.updateUser({password});
+    } else {
+      result = await sdk.auth.signInWithPassword({email, password});
+    }
+    if (result.error) throw result.error;
+    auth.password.value = '';
+    if (mode === 'recover') { authStatus('Se a conta existir, confira seu e-mail.'); return; }
+    if (mode === 'signup' && !result.data?.session) { setAuthMode('login'); authStatus('Confira seu e-mail para confirmar a conta.'); return; }
+    if (mode === 'change') {
+      recoveryPending = false;
+      const {data, error} = await sdk.auth.getSession();
+      if (error) throw error;
+      renderSession(data.session);
+      authStatus('Senha atualizada.');
+    } else if (result.data?.session) renderSession(result.data.session);
+  });
+});
+auth.google.addEventListener('click', () => authAction(async sdk => {
+  if (window.self !== window.top) throw new Error('Abra o Kard diretamente no navegador para conectar com Google.');
+  const {error} = await sdk.auth.signInWithOAuth({provider: 'google', options: {redirectTo: redirectURL()}});
+  if (error) throw error;
+}));
+auth.logout.addEventListener('click', () => authAction(async sdk => {
+  const {error} = await sdk.auth.signOut({scope: 'local'});
+  if (error) throw error;
+  recoveryPending = false;
+  renderSession(null);
+}));
+window.addEventListener('online', () => updateDeltaHeartbeat(Boolean(lastAuthUser)));
+window.addEventListener('offline', () => updateDeltaHeartbeat(Boolean(lastAuthUser)));
+refreshAuthButtons();
+window.addEventListener('DOMContentLoaded', () => {
+  connectPortalAuth().catch(error => {
+    authReady = false;
+    refreshAuthButtons();
+    authStatus(error.message);
+  });
+}, {once: true});
+})();
+
+/* =============================================================
+   INITIALIZATION
+   ============================================================= */
+(async function initFusionCore() {
+  try {
+    els.card?.classList.add('active');
+    els.avatarTgt?.classList.add('shown');
+    await loadData();
+
+    const initialName = STATE.user || userName || kblxMemoriaCard.getItem('di_userName') || 'Convidado';
+    updateInterface(initialName);
+
+    const rawUi = kblxMemoriaCard.getItem(UI_STATE_KEY);
+    let savedMode = 'card', savedLeft = null, savedTop = null;
+    if (rawUi) {
+      try {
+        const parsed = JSON.parse(rawUi);
+        savedMode = parsed.mode === 'dock' ? 'button-dock' : (parsed.mode || 'card');
+        savedLeft = parsed.left || null;
+        savedTop = parsed.top || null;
+      } catch (_) {}
+    }
+
+    restoreSavedMode('card', null, null);
+    toggleSection('activationCard', true);
+
+    updateSecurityUI();
+    renderKeysList();
+    kblxMemoriaCard.setItem(FIRST_PREVIEW_KEY, '1');
+
+    document.documentElement.dataset.fusionCore = 'ready';
+    console.info('⚡ Fusion Core MONOLITH v1 ready');
+  } catch (error) {
+    console.error('Fusion Core initialization failed:', error);
+    showToaster('Falha na inicialização do Fusion Core.', 'error');
+  }
+})();
+</script>
+<script data-rota="KBLX-VOZ-ORBE">
+(() => {
+  const catalog=["ATLAS", "NOVA", "VITALIS", "PULSE", "ARTEMIS", "SERENA", "KAOS", "GENUS", "LUMINE", "SOLUS", "RHEA", "AION", "KODUX", "BLLUE", "JESUS", "KOBLLUX"], clips={"ATLAS": true, "AION": true, "NOVA": true, "PULSE": true, "SOLUS": true, "SERENA": true, "VITALIS": true, "KAOS": true, "RHEA": true, "ARTEMIS": true, "GENUS": true, "KODUX": true, "BLLUE": true, "KOBLLUX": true, "LUMINE": true, "JESUS": true};
+  const by=id=>document.getElementById(id);
+  const select=by('kblx-voz-arquetipo'), player=by('kblx-voz-player'), status=by('kblx-voz-status'), toggle=by('kblx-voz-toggle'), slot=by('avatarTarget');
+  let atual='', ativo=false, versao=0, arquivoAtivo=null, pendente=null;
+  function descartar(){
+    player.pause();player.removeAttribute('src');player.load();
+    if(arquivoAtivo)URL.revokeObjectURL(arquivoAtivo);arquivoAtivo=null;
+  }
+  addEventListener('message',e=>{
+    if(e.source!==parent || !pendente || !e.data ||
+       e.data.rota!=='KBLX-PORTAL-008-VOZ' || e.data.req!==pendente.req)return;
+    const {resolve,reject,timer}=pendente;pendente=null;clearTimeout(timer);
+    if(e.data.bytes instanceof ArrayBuffer && e.data.bytes.byteLength>0 && e.data.bytes.byteLength<2_000_000)resolve(e.data.bytes);
+    else reject(new Error('Sem acesso à faixa.'));
+  });
+  function pedir(nome,req){
+    if(pendente){clearTimeout(pendente.timer);pendente.reject(new Error('Faixa substituída.'));pendente=null;}
+    return new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>{if(pendente?.req===req)pendente=null;reject(new Error('Áudio indisponível.'));},12000);
+      pendente={req,resolve,reject,timer};
+      parent.postMessage({rota:'KBLX-PORTAL-008-VOZ',nome,req},'*');
+    });
+  }
+  for(const nome of catalog) select.add(new Option(nome,nome));
+  const nota=nome=>clips[nome]?.identificacao==='tema'?' · associação por tema':'';
+  const descrever=()=>status.textContent=clips[atual] ? atual+' · áudio original'+nota(atual) : (atual ? atual+' · trecho ainda não confirmado' : 'Escolha um arquétipo.');
+  async function tocar(){
+    const n=++versao, nome=atual;
+    descartar();
+    if(!ativo||!clips[nome]){descrever();return;}
+    status.textContent='Carregando '+nome+'…';
+    try{
+      const bytes=await pedir(nome,n);
+      if(n!==versao||!ativo)return;
+      arquivoAtivo=URL.createObjectURL(new Blob([bytes],{type:'audio/mpeg'}));
+      player.src=arquivoAtivo;
+      await player.play();
+      if(n===versao)status.textContent='Tocando '+nome;
+    }catch(e){
+      if(n!==versao)return;
+      status.textContent=e.name==='NotAllowedError' && arquivoAtivo ? 'Toque novamente para ouvir.' : 'Faixa indisponível. Confirme sua sessão e tente de novo.';
+      toggle.textContent='Ouvir';
+    }
+  }
+  function pacote(arquetipo,opcode,hz,matiz){
+    for(const id of ['actMiniAvatar', 'smallMiniAvatar']){
+      const e=by(id); if(!e) continue;
+      Object.assign(e.dataset,{kblxArquetipo:arquetipo,kblxOpcode:opcode,kblxHz:hz});
+      if(matiz!==undefined && matiz!=='')e.style.setProperty('--kb-ah',matiz);
+    }
+    if(atual!==arquetipo){
+      atual=arquetipo;select.value=arquetipo;
+      if(ativo)tocar();else descrever();
+    }
+  }
+  slot.addEventListener('kblx:orbe:estado',event=>{
+    const d=event.detail;
+    if(catalog.includes(d?.arquetipo))pacote(d.arquetipo,d.opcode,d.hz,d.matizes?.[1]);
+  });
+  if(catalog.includes(slot.dataset.kblxArquetipo))
+    pacote(slot.dataset.kblxArquetipo,slot.dataset.kblxOpcode,slot.dataset.kblxHz,slot.style.getPropertyValue('--kb-ah'));
+  else descrever();
+  select.addEventListener('change',()=>{
+    const indice=catalog.indexOf(select.value);
+    if(indice<0)return;
+    const anterior=atual;
+    atual=select.value;
+    if(ativo&&atual!==anterior)tocar();else descrever();
+    by('kblx-orbe-kard-4l')?.contentWindow?.postMessage({rota:'KBLX-KARD-ORBE-4L',acao:'escolher',indice},'*');
+  });
+  toggle.addEventListener('click',()=>{
+    if(ativo && player.paused && arquivoAtivo && !player.ended) {
+      player.play().catch(()=>{});return;
+    }
+    if(ativo && (!player.paused || pendente)){
+      ativo=false;versao++;descartar();descrever();
+    }else{ativo=true;tocar();}
+    toggle.textContent=ativo?'Silenciar':'Ouvir';
+    toggle.setAttribute('aria-pressed',String(ativo));
+  });
+  player.addEventListener('ended',()=>{descrever();toggle.textContent='Ouvir novamente';});
+  player.addEventListener('playing',()=>{toggle.textContent='Silenciar';});
+})();
+</script></body>
+</html>
