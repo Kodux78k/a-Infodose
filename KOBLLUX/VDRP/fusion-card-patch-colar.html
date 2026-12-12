@@ -1,0 +1,165 @@
+<style id="fusion-card-delta7">
+/* KODUX · Fusion Card Δ7 · carregar depois dos estilos existentes */
+/* 03 — palco independente; altura acompanha o documento */
+body { position: relative; }
+.container:has(> #mainCard) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  min-height: var(--fusion-stage-height, 100dvh);
+  padding: 0;
+  margin: 0;
+  perspective: none;
+  align-items: flex-start;
+  justify-content: center;
+}
+/* 06 — card aberto; preservar estados fechado e orb */
+#mainCard:not(.orb):not(.hud):not(.closed) {
+  width: min(100%, var(--fusion-width, 100%));
+  max-width: none;
+  height: var(--fusion-height, 100dvh);
+  max-height: none;
+  min-height: 0;
+  margin: 0;
+  border-radius: 18px;
+  padding: 12px;
+}
+#mainCard.closed:not(.orb):not(.hud) { align-self: center; }
+#mainCard:not(.orb):not(.hud) #cardBody {
+  min-width: 0;
+  max-width: 100%;
+  max-height: none;
+  flex: 1 1 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+#mainCard .card-header { min-width: 0; max-width: 100%; flex-shrink: 0; }
+#mainCard .brand-dual { background-color: transparent; }
+#mainCard.hud {
+  width: 100% !important;
+  max-width: none !important;
+  left: 0 !important;
+  right: 0 !important;
+  transform: none !important;
+  top: 0 !important;
+  height: calc(78px + env(safe-area-inset-top, 0px)) !important;
+  padding-top: env(safe-area-inset-top, 0px) !important;
+  opacity: 1;
+}
+/* 09 — bottom documental; trocar absolute por fixed para bottom da viewport */
+#mainCard.hud.kard-bottom {
+  position: absolute !important;
+  top: auto !important;
+  bottom: 0 !important;
+  height: calc(78px + env(safe-area-inset-bottom, 0px)) !important;
+  padding-top: 0 !important;
+  padding-bottom: env(safe-area-inset-bottom, 0px) !important;
+}
+body:has(#mainCard.hud.kard-bottom:not(.kard-docked)) #symbolBar.kard-dock {
+  bottom: calc(86px + env(safe-area-inset-bottom, 0px));
+}
+#home.shell { width: 100%; max-width: none; min-height: 100dvh; }
+#home .cards, #home .pills { width: 100%; max-width: 100%; min-width: 0; }
+#home .pills { overflow-x: auto; overscroll-behavior-x: contain; }
+/* 07 — tema herdado do seletor day/night/sunset já existente */
+#mainCard {
+  --text: var(--ink);
+  --glass-surface: var(--paper);
+  --glass-border: var(--line);
+  --neon-cyan: var(--accent);
+  --kob-voice-primary: var(--accent);
+  color: var(--ink);
+  background: var(--paper);
+  border-color: var(--line);
+}
+#mainCard .txt-thin, #mainCard .time-display,
+#mainCard .section-title, #mainCard .stat-lbl,
+#mainCard .hud-menu-btn, #mainCard #kblx-form label,
+#mainCard #kblx-conta label, #mainCard #kblx-status,
+#mainCard #kblx-conta-email, #mainCard #kblx-ou,
+#mainCard [style*="color:rgba(255,255,255"] { color: var(--muted) !important; }
+#mainCard .txt-heavy, #mainCard input, #mainCard textarea,
+#mainCard select, #mainCard .activation-pre, #mainCard .small-preview,
+#mainCard .ident-badge, #mainCard .small-btn { color: var(--ink) !important; }
+#mainCard input:not(#inputUser), #mainCard select,
+#mainCard .activation-card, #mainCard .activation-pre,
+#mainCard .crystal-form, #mainCard .kard-auth,
+#mainCard .activation-toggle, #mainCard .small-preview,
+#mainCard .ident-badge, #mainCard .small-btn,
+#mainCard .trigger-btn, #mainCard .auth-button {
+  background: color-mix(in srgb, var(--paper) 88%, var(--ink)) !important;
+  border-color: var(--line) !important;
+  box-shadow: none;
+}
+#mainCard .trigger-btn { color: var(--ink); }
+#mainCard .mode-btn.active-mode, #mainCard #saveSystemBtn {
+  background: var(--accent) !important;
+  color: var(--bg) !important;
+}
+#mainCard .brand-dual {
+  background-image: linear-gradient(100deg, var(--ink), var(--accent), var(--gold), var(--ink));
+  background-size: 300%;
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+#mainCard .drag-handle { background: var(--muted); }
+#mainCard .blob { opacity: .07; }
+#fusionResize {
+  position: absolute; right: 0; bottom: 0; z-index: 3;
+  width: 44px; height: 44px; border: 0; background: transparent;
+  touch-action: none; cursor: nwse-resize;
+}
+#fusionResize::after {
+  content: ''; display: block; width: 14px; height: 14px;
+  margin: auto; border-radius: 50%; border: 1px solid var(--muted);
+  background: color-mix(in srgb, var(--paper) 65%, transparent);
+}
+#mainCard:is(.closed,.orb,.hud,.kard-docked) #fusionResize { display: none; }
+
+</style>
+<script>
+/* Resize isolado: não altera setMode, autenticação ou timers. */
+(() => {
+  const card = document.getElementById('mainCard');
+  if (!card || document.getElementById('fusionResize')) return;
+  const handle = document.createElement('button');
+  handle.id = 'fusionResize';
+  handle.type = 'button';
+  handle.title = 'Arraste para redimensionar; toque para restaurar';
+  handle.setAttribute('aria-label', handle.title);
+  card.append(handle);
+  let drag = null;
+  let moved = false;
+  const reset = () => {
+    card.style.removeProperty('--fusion-width');
+    card.style.removeProperty('--fusion-height');
+  };
+  handle.addEventListener('pointerdown', event => {
+    if (event.button !== 0) return;
+    event.stopPropagation();
+    const rect = card.getBoundingClientRect();
+    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, w: rect.width, h: rect.height };
+    moved = false;
+    handle.setPointerCapture(event.pointerId);
+  });
+  handle.addEventListener('pointermove', event => {
+    if (!drag || drag.id !== event.pointerId) return;
+    const dx = event.clientX - drag.x;
+    const dy = event.clientY - drag.y;
+    if (Math.hypot(dx, dy) < 5 && !moved) return;
+    moved = true;
+    card.style.setProperty('--fusion-width', `${Math.max(180, Math.min(innerWidth, drag.w + dx * 2))}px`);
+    card.style.setProperty('--fusion-height', `${Math.max(160, Math.min(innerHeight * 2, drag.h + dy))}px`);
+  });
+  const end = () => { drag = null; };
+  handle.addEventListener('pointerup', end);
+  handle.addEventListener('pointercancel', end);
+  handle.addEventListener('lostpointercapture', end);
+  handle.addEventListener('click', event => {
+    event.stopPropagation();
+    if (!moved || event.detail === 0) reset();
+    moved = false;
+  });
+})();
+
+</script>
