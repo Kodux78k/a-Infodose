@@ -1,0 +1,140 @@
+<style id="fusion-nephesh-delta71">
+/* 03 · Identidade luminosa, sem substituir a paleta do usuário. */
+#mainCard {
+  --kob-voice-primary: var(--arch-color, var(--accent));
+  --fusion-ambient-alpha: .32;
+  isolation: isolate;
+}
+:root:is([data-theme="night"],[data-theme="sunset"]) #mainCard {
+  --fusion-ambient-alpha: .43;
+}
+#mainCard > .blob {
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  width: clamp(180px, 65vmin, 420px);
+  height: clamp(180px, 65vmin, 420px);
+  opacity: var(--fusion-ambient-alpha);
+  filter: blur(65px);
+}
+#mainCard > .blob-1 { background: var(--arch-color, var(--accent)); top: -12%; left: -15%; }
+#mainCard > .blob-2 { background: var(--kob-voice-secondary, var(--gold)); bottom: -15%; right: -15%; }
+#mainCard .brand-dual {
+  background-image: linear-gradient(100deg, var(--ink), var(--arch-color, var(--accent)), var(--kob-voice-secondary, var(--gold)), var(--ink));
+  background-clip: text;
+  -webkit-background-clip: text;
+}
+#mainCard:is(.orb,.hud) > .blob { display: none; }
+/* 06 · Header retrátil: rolagem interna, sem alterar o motor de snap. */
+#mainCard:not(.orb):not(.hud):not(.closed) #cardHeader {
+  max-height: var(--fusion-header-height, 160px);
+  overflow: hidden;
+  transition: max-height .24s ease, transform .24s ease, opacity .2s ease, margin .24s ease, padding .24s ease;
+}
+#mainCard.fusion-head-hidden:not(.orb):not(.hud):not(.closed) #cardHeader {
+  max-height: 0;
+  margin-block: 0;
+  padding-block: 0;
+  border: 0;
+  opacity: 0;
+  transform: translateY(-100%);
+  pointer-events: none;
+}
+#fusionHeaderToggle {
+  flex: 0 0 24px;
+  align-self: center;
+  width: 78px;
+  min-height: 24px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+#fusionHeaderToggle::after {
+  content: '';
+  display: block;
+  width: 36px;
+  height: 4px;
+  margin: auto;
+  border-radius: 9px;
+  background: currentColor;
+}
+#mainCard:is(.orb,.hud,.closed,.kard-docked) #fusionHeaderToggle,
+body[data-auth-gate="locked"] #fusionHeaderToggle { display: none; }
+/* 09 · Maximize é independente da densidade compacta. */
+#viewer.viewer:not(.session-windowed),
+.product-photo.sym-playing.sym-expanded {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: hidden;
+}
+#viewer.viewer:not(.session-windowed) iframe,
+.product-photo.sym-playing.sym-expanded .sym-frame {
+  width: 100%;
+  max-width: none;
+  min-height: 0;
+  flex: 1 1 0;
+  align-self: stretch;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+}
+.product-photo.sym-expanded .sym-inline-controls { padding-top: calc(5px + env(safe-area-inset-top, 0px)); }
+.product-photo.sym-expanded[data-head-hidden="true"] .sym-inline-controls { min-height: 0; padding: 0; }
+@media (prefers-reduced-motion: reduce) {
+  #mainCard #cardHeader { transition: none !important; }
+}
+</style>
+<script id="fusion-nephesh-controller-delta71">
+/* 07 · Header controller append-only. */
+(() => {
+  const card = document.getElementById('mainCard');
+  const header = document.getElementById('cardHeader');
+  const body = document.getElementById('cardBody');
+  if (!card || !header || !body || document.getElementById('fusionHeaderToggle')) return;
+  const toggle = document.createElement('button');
+  toggle.id = 'fusionHeaderToggle';
+  toggle.type = 'button';
+  toggle.setAttribute('aria-controls', 'cardHeader');
+  header.after(toggle);
+  const eligible = () => !card.matches('.orb,.hud,.closed,.kard-docked') && document.body.dataset.authGate !== 'locked';
+  function setHidden(hidden) {
+    hidden = Boolean(hidden && eligible());
+    card.classList.toggle('fusion-head-hidden', hidden);
+    header.inert = hidden;
+    toggle.setAttribute('aria-expanded', String(!hidden));
+    toggle.setAttribute('aria-label', hidden ? 'Mostrar cabeçalho' : 'Recolher cabeçalho');
+    toggle.title = toggle.getAttribute('aria-label');
+  }
+  let previous = body.scrollTop;
+  toggle.addEventListener('click', () => setHidden(!card.classList.contains('fusion-head-hidden')));
+  body.addEventListener('scroll', () => {
+    const y = Math.max(0, body.scrollTop);
+    if (!eligible()) { previous = y; return; }
+    if (header.contains(document.activeElement)) return;
+    if (y <= 8) setHidden(false);
+    else if (y - previous > 14 && y > 65 && body.scrollHeight - body.clientHeight > 160) setHidden(true);
+    else if (previous - y > 14) setHidden(false);
+    else return;
+    previous = y;
+  }, { passive: true });
+  const observer = new MutationObserver(() => {
+    if (!eligible() && card.classList.contains('fusion-head-hidden')) setHidden(false);
+  });
+  observer.observe(card, { attributes: true, attributeFilter: ['class'] });
+  observer.observe(document.body, { attributes: true, attributeFilter: ['data-auth-gate'] });
+  setHidden(false);
+})();
+</script>
