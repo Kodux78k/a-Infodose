@@ -1,5 +1,113 @@
 <!DOCTYPE html>
-<html lang="pt-BR"><head>
+<html lang="pt-BR" data-theme="night"><head>
+<script data-nebula-window-theme>
+/* Session Window: usa a ponte de tema que já existe no Kard. */
+(() => {
+  const root = document.documentElement;
+  const mq = matchMedia('(prefers-color-scheme: dark)');
+  const trusted = new Set([location.origin, 'https://www.infodose.com.br',
+    'https://infodose.com.br', 'https://kodux78k.github.io']);
+  const normalize = value => ({light:'day',day:'day',dark:'night',night:'night',sunset:'sunset'})[value];
+  let parentSynced = false;
+  const system = () => {
+    if (!parentSynced) root.dataset.theme = mq.matches ? 'night' : 'day';
+  };
+  system();
+  mq.addEventListener?.('change', system);
+  const observe = new MutationObserver(() => {
+    if (parent !== window && normalize(root.dataset.theme)) parentSynced = true;
+  });
+  observe.observe(root, {attributes:true, attributeFilter:['data-theme']});
+  addEventListener('message', event => {
+    if (parent === window || event.source !== parent || event.origin === 'null' || !trusted.has(event.origin)) return;
+    if (event.data?.type !== 'KOB_THEME_CHANGE') return;
+    const theme = normalize(event.data.theme);
+    if (!theme) return;
+    parentSynced = true;
+    root.dataset.theme = theme;
+  });
+})();
+</script>
+<script data-nebula-visual-slice>
+/* Estrutura do slice.html: título/separador; parágrafo como fallback. */
+window.NebulaVisualSlice = (() => {
+  function sections(value) {
+    const parts = [];
+    let lines = [], fence = '';
+    const push = () => {
+      const content = lines.join('\n').trim();
+      if (content) parts.push(content);
+      lines = [];
+    };
+    for (const line of String(value).replace(/\r\n?/g, '\n').split('\n')) {
+      const mark = line.match(/^\s{0,3}(`{3,}|~{3,})/);
+      if (mark) {
+        if (!fence) fence = mark[1][0];
+        else if (fence === mark[1][0]) fence = '';
+        lines.push(line);
+        continue;
+      }
+      if (!fence && /^\s{0,3}#{1,6}\s+/.test(line)) push();
+      if (!fence && /^\s*---+\s*$/.test(line)) { push(); continue; }
+      lines.push(line);
+    }
+    push();
+    const source = parts[0] || '';
+    return parts.length === 1 && !/^\s*#/.test(source) && !/^\s{0,3}(`{3,}|~{3,})/m.test(source)
+      ? source.split(/\n\s*\n/).filter(x => x.trim())
+      : parts;
+  }
+
+  function paragraphs(value) {
+    return sections(value).flatMap(section => {
+      const ps = section.split(/\n{2,}|(?<=[.!?])\s{1,}(?=[A-ZÁÉÍÓÚ])/g)
+        .map(t => t.replace(/^#+\s*/, '').trim())
+        .filter(t => t.length > 2)
+        .flatMap(t => t.length > 500
+          ? Array.from({length: Math.ceil(t.length / 400)}, (_, i) => ({text: t.slice(i * 400, (i + 1) * 400), page: 1}))
+          : [{text: t, page: 1}]);
+      if (ps.length) ps[0].visualSlice = section;
+      return ps;
+    });
+  }
+
+  function nodes(source) {
+    const out = document.createDocumentFragment();
+    let list = null, fence = '', code = [];
+    function append(tag, text, target = out) {
+      const node = document.createElement(tag);
+      node.textContent = text;
+      target.append(node);
+      return node;
+    }
+    for (const line of source.split('\n')) {
+      const delim = line.match(/^\s{0,3}(`{3,}|~{3,})/);
+      if (delim && (!fence || fence === delim[1][0])) {
+        if (fence) { append('pre', code.join('\n')); code = []; fence = ''; }
+        else { list = null; fence = delim[1][0]; }
+        continue;
+      }
+      if (fence) { code.push(line); continue; }
+      const item = line.match(/^\s*(?:[-*+]\s+|\d+\.\s+)(.*)$/);
+      if (item) {
+        const tag = /^\s*\d+\./.test(line) ? 'ol' : 'ul';
+        if (list?.localName !== tag) list = append(tag, '');
+        append('li', item[1], list);
+        continue;
+      }
+      list = null;
+      if (!line.trim()) continue;
+      const heading = line.match(/^\s{0,3}(#{1,6})\s+(.*)$/);
+      if (heading) append('h' + Math.min(6, heading[1].length + 2), heading[2]);
+      else if (/^\s*>/.test(line)) append('blockquote', line.replace(/^\s*>\s?/, ''));
+      else append('p', line);
+    }
+    if (fence && code.length) append('pre', code.join('\n'));
+    return out;
+  }
+  return { paragraphs, nodes };
+})();
+</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Nebula Pro — Listen to PDFs</title>
@@ -1157,6 +1265,7 @@ iframe,
   #nsPlay:not([data-playing="true"]) [data-slice-icon="pause"] { display: none; }
   .nq-sr { position: absolute; width:1px; height:1px; padding:0; overflow:hidden; clip-path: inset(50%); white-space: nowrap; }
 </style>
+
 </head><body>
 <dialog id="nebulaSliceDialog" aria-labelledby="nsTitle">
   <header class="ns-head">
@@ -1167,7 +1276,7 @@ iframe,
     <button type="button" id="nsClose" title="Fechar leitura em tela cheia" aria-label="Fechar leitura em tela cheia" ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
   </header>
   <article class="ns-stage" id="nsStage" tabindex="0" aria-label="Trecho atual">
-    <p class="ns-copy" id="nsCopy"></p>
+    <div class="ns-copy" id="nsCopy"></div>
   </article>
   <nav class="ns-controls" aria-label="Controles da leitura em tela cheia">
     <progress id="nsProgress" max="1" value="0" aria-label="Progresso da leitura"></progress>
@@ -1904,7 +2013,7 @@ iframe,
       btn.onclick = async (e)=>{e.stopPropagation(); const id=e.currentTarget.getAttribute('data-del'); if(confirm('Remover?')){ await dbDelete(id); delete progressMap[id]; localStorage.setItem('nebula.progress', JSON.stringify(progressMap)); renderLibrary(); } };
     });
     // Drag-to-reorder / drag-out (sections)
-    attachItemDrag();
+    if (typeof attachItemDrag === 'function') attachItemDrag();
   }
   function updateItemSnippet(){
     if(!current.id || !current.paragraphs?.length) return;
@@ -2003,9 +2112,7 @@ iframe,
         const shortTitle = firstLine.trim().slice(0,40);
         const id = 'md-'+Date.now()+'-'+Math.floor(Math.random()*99999);
         const blob = new Blob([text],{type:'text/plain'});
-        const paras = text.split(/\n{2,}|(?<=[.!?])\s{1,}(?=[A-ZÁÉÍÓÚ])/g)
-          .map(t=>t.replace(/^#+\s*/,'').trim()).filter(t=>t.length>2)
-          .flatMap(t=> t.length>500 ? [...Array(Math.ceil(t.length/400))].map((_,i)=>({text:t.slice(i*400,(i+1)*400),page:1})) : [{text:t,page:1}]);
+        const paras = window.NebulaVisualSlice.paragraphs(text);
         await dbPut({id, name:shortTitle+(fromHtml ? '.html' : /\.md$/i.test(f.name) ? '.md' : '.txt'), blob, size:blob.size, savedAt:Date.now(), pages:1, type:'md', _paras:JSON.stringify(paras), snippet:paras[0]?.text?.slice(0,120)||''});
       }
       importStatus.textContent = 'Textos importados ✓';
@@ -2336,8 +2443,24 @@ iframe,
     if (speechParagraphs !== current.paragraphs) {
       speechParagraphs = current.paragraphs;
       speechChunks = prepareNebulaSpeech(speechParagraphs);
-      sliceMap = speechChunks.flatMap((queue, paragraph) =>
-        queue.map((chunk, index) => ({...chunk, paragraph, index})));
+      // Entradas visuais agrupam a fala sem duplicar fila nem perder o índice original.
+      sliceMap = [];
+      let section = null;
+      let group = null;
+      for (let paragraph = 0; paragraph < speechChunks.length; paragraph++) {
+        const source = speechParagraphs[paragraph]?.visualSlice;
+        if (typeof source === 'string') { section = source; group = null; }
+        const queue = speechChunks[paragraph];
+        if (section !== null) {
+          if (!group && queue.length) {
+            group = { paragraph, index: 0, through: paragraph, source: section };
+            sliceMap.push(group);
+          }
+          if (group) group.through = paragraph;
+        } else {
+          queue.forEach((chunk, index) => sliceMap.push({ ...chunk, paragraph, index }));
+        }
+      }
       liveSlice = null;
       displayedSlices = null;
       sliceViewIndex = -1;
@@ -2357,8 +2480,10 @@ iframe,
     if (!sliceDialog.open) return;
     ensureSpeechChunks();
     let index = liveSlice
-      ? sliceMap.findIndex(x => x.paragraph === liveSlice.paragraph && x.index === liveSlice.index)
-      : sliceMap.findIndex(x => x.paragraph >= current.idx);
+      ? sliceMap.findIndex(x => x.source != null
+        ? liveSlice.paragraph >= x.paragraph && liveSlice.paragraph <= x.through
+        : x.paragraph === liveSlice.paragraph && x.index === liveSlice.index)
+      : sliceMap.findIndex(x => (x.through ?? x.paragraph) >= current.idx);
     if (index < 0 && sliceMap.length) index = sliceMap.length - 1;
     sliceUi.Title.textContent = current.name || 'Leitura em tela cheia';
     sliceUi.Count.textContent = sliceMap.length ? (index + 1) + ' / ' + sliceMap.length : 'NÉBULA · SEM TEXTO';
@@ -2371,7 +2496,10 @@ iframe,
     if (sliceViewIndex === index && displayedSlices === sliceMap) return;
     displayedSlices = sliceMap;
     sliceViewIndex = index;
-    sliceUi.Copy.textContent = sliceMap[index]?.spoken.replace(/\s+/g, ' ') ||
+    const page = sliceMap[index];
+    sliceUi.Copy.classList.toggle('ns-book', page?.source != null);
+    if (page?.source != null) sliceUi.Copy.replaceChildren(window.NebulaVisualSlice.nodes(page.source));
+    else sliceUi.Copy.textContent = page?.spoken.replace(/\s+/g, ' ') ||
       'Não encontrei texto legível neste arquivo. Se for um PDF digitalizado, abra o PDF original.';
     sliceUi.Stage.scrollTop = 0;
     sliceUi.Copy.classList.remove('ns-in');
@@ -2757,9 +2885,7 @@ iframe,
     if(!text || !text.trim()) return;
     localStorage.setItem(LAST_TEXT_KEY, text);
     // Build paragraphs
-    const paras = text.split(/\n{2,}|(?<=[.!?])\s{1,}(?=[A-ZÁÉÍÓÚ])/g)
-      .map(t=>t.replace(/^#+\s*/,'').trim()).filter(t=>t.length>2)
-      .flatMap(t=> t.length>500 ? [...Array(Math.ceil(t.length/400))].map((_,i)=>({text:t.slice(i*400,(i+1)*400),page:1})) : [{text:t,page:1}]);
+    const paras = window.NebulaVisualSlice.paragraphs(text);
     if(!paras.length) return;
     // Generate short title
     const firstLine = text.split(/\n/).map(l=>l.replace(/^#+\s*/,'')).find(l=>l.trim().length>2)||'Texto colado';
@@ -3459,4 +3585,81 @@ iframe,
 })();
 </script>
 -->
-</div></body></html>
+</div><style id="nebula-window-skin">
+/* Fundo do player e do Slice: segue day, night e sunset da Session Window. */
+html {
+  --ns-bg: #101725;
+  --ns-ink: #edf7ff;
+  --ns-muted: #b9ccda;
+  --ns-accent: #b3f0ed;
+  --ns-panel: #202c3e;
+  --ns-edge: #6587a266;
+  --ns-glow: #476b984d;
+  --ns-glow-2: #745da046;
+  color-scheme: dark;
+}
+html:is([data-theme="day"],[data-theme="light"]) {
+  --ns-bg: #f4f8fc;
+  --ns-ink: #1b2c3c;
+  --ns-muted: #3f566b;
+  --ns-accent: #175d63;
+  --ns-panel: #fff;
+  --ns-edge: #67839b66;
+  --ns-glow: #85d7cf35;
+  --ns-glow-2: #bea0ff24;
+  color-scheme: light;
+}
+html[data-theme="sunset"] {
+  --ns-bg: #22171c;
+  --ns-ink: #fff2e8;
+  --ns-muted: #ebcdbb;
+  --ns-accent: #ffcd9f;
+  --ns-panel: #35252c;
+  --ns-glow: #c76c3c55;
+  --ns-glow-2: #a54b5655;
+}
+html[data-theme],
+html[data-theme] body,
+html[data-theme] #nebulaSliceDialog {
+  color: var(--ns-ink) !important;
+  background: radial-gradient(ellipse at 18% 18%, var(--ns-glow), transparent 65%),
+              radial-gradient(ellipse at 82% 80%, var(--ns-glow-2), transparent 63%),
+              var(--ns-bg) !important;
+}
+html[data-theme] body { --bg: var(--ns-bg); --muted: var(--ns-muted); --soft: var(--ns-muted); }
+html[data-theme] :is(.card,.player .shell,#overlay,#quickPastePanel,#qp-textarea) {
+  color: var(--ns-ink) !important;
+  background: var(--ns-panel) !important;
+  border-color: var(--ns-edge) !important;
+}
+html[data-theme] :is(#playerDock button,.ov-btn,#qp-close,#searchInput,#nebulaSliceDialog button) {
+  color: var(--ns-ink) !important;
+  border-color: var(--ns-edge) !important;
+}
+html[data-theme] :is(#playerDock .nq-actions button,.ov-btn,#searchInput,#nebulaSliceDialog button) {
+  background: var(--ns-panel) !important;
+}
+html[data-theme] #nebulaSliceDialog .ns-count { color: var(--ns-accent); }
+html[data-theme] #nebulaSliceDialog .ns-copy.ns-book {
+  display: block;
+  color: var(--ns-ink);
+  text-align: start;
+  font: 550 clamp(1rem, 3.8vw, 1.32rem)/1.6 system-ui;
+}
+.ns-book :is(h3,h4,h5,h6) { margin: 0 0 .6em; line-height: 1.2; }
+.ns-book p { margin: 0 0 .6em; }
+.ns-book pre { overflow: auto; white-space: pre-wrap; }
+#playerDock .nq-actions { gap: 4px; }
+#playerDock .nq-actions > button:is(#bmBtn,#viewBtn,#playerImportBtn) {
+  inline-size: 34px;
+  block-size: 34px;
+  min-inline-size: 34px;
+  min-block-size: 34px;
+  flex: 0 0 34px;
+}
+#playerDock .nq-actions > button:is(#bmBtn,#viewBtn,#playerImportBtn) svg {
+  inline-size: 16px;
+  block-size: 16px;
+}
+</style>
+</body></html>
