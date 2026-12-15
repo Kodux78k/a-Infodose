@@ -1,0 +1,1245 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f5f5f3">
+<title>Ready Formatter</title>
+
+<style>
+/* =========================================================
+   DESIGN TOKENS & TEMAS (LIGHT / DARK)
+   ========================================================= */
+:root,
+html[data-theme="light"] {
+  --bg: #f3f3f0;
+  --fg: #141417;
+  --panel: #ffffff;
+  --soft: #eaeae6;
+  --line: #dcdcd6;
+  --muted: #5c5c57;
+  --page: #ffffff;
+  --callout: #f6f6f2;
+  --shadow: 0 4px 20px rgba(0, 0, 0, 0.04);
+  --page-shadow: 0 12px 38px rgba(0, 0, 0, 0.08);
+  --accent: #141417;
+  --accent-fg: #ffffff;
+  --drag-bg: rgba(20, 20, 23, 0.04);
+  --drag-border: #141417;
+}
+
+html[data-theme="dark"] {
+  --bg: #0c0c0e;
+  --fg: #f5f5f2;
+  --panel: #151518;
+  --soft: #202024;
+  --line: #303035;
+  --muted: #9b9b9a;
+  --page: #171719;
+  --callout: #222226;
+  --shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
+  --page-shadow: 0 12px 45px rgba(0, 0, 0, 0.45);
+  --accent: #f5f5f2;
+  --accent-fg: #0c0c0e;
+  --drag-bg: rgba(245, 245, 242, 0.06);
+  --drag-border: #f5f5f2;
+}
+
+/* =========================================================
+   BASE & LAYOUT
+   ========================================================= */
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+body {
+  padding: max(14px, env(safe-area-inset-top)) 14px max(24px, env(safe-area-inset-bottom));
+  position: relative;
+}
+
+.app {
+  width: min(100%, 980px);
+  margin: auto;
+}
+
+/* =========================================================
+   CABEÇALHO & CONTROLES
+   ========================================================= */
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.brand {
+  font-weight: 800;
+  font-size: 18px;
+  letter-spacing: -0.03em;
+}
+
+.sub {
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 2px;
+}
+
+.actions, .templates, .options {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+button, .file-btn {
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--fg);
+  border-radius: 12px;
+  padding: 8px 13px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+
+button:hover, .file-btn:hover {
+  background: var(--soft);
+}
+
+button:active, .file-btn:active {
+  transform: scale(0.98);
+}
+
+button.active {
+  background: var(--accent);
+  color: var(--accent-fg);
+  border-color: var(--accent);
+}
+
+button.active:hover {
+  opacity: 0.92;
+  background: var(--accent);
+}
+
+.file-btn {
+  display: inline-flex;
+  align-items: center;
+}
+
+input[type=file] {
+  display: none;
+}
+
+/* Switch de Tema */
+.switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  border-radius: 12px;
+  padding: 7px 11px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--fg);
+  cursor: pointer;
+  user-select: none;
+}
+
+.switch input {
+  appearance: none;
+  width: 34px;
+  height: 19px;
+  margin: 0;
+  border-radius: 20px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  position: relative;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+
+.switch input::after {
+  content: "";
+  position: absolute;
+  width: 13px;
+  height: 13px;
+  top: 2px;
+  left: 2px;
+  border-radius: 50%;
+  background: var(--fg);
+  transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.switch input:checked::after {
+  transform: translateX(15px);
+}
+
+/* =========================================================
+   ÁREA DO EDITOR & DRAG-AND-DROP
+   ========================================================= */
+.editor {
+  position: relative;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  padding: 14px;
+  box-shadow: var(--shadow);
+  transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+/* Estado ativo durante o arraste (Drag Over) */
+.editor.is-dragging {
+  border: 2px dashed var(--drag-border);
+  background: var(--drag-bg);
+}
+
+.drop-overlay {
+  position: absolute;
+  inset: 0;
+  border-radius: 20px;
+  background: var(--panel);
+  opacity: 0;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  z-index: 10;
+  transition: opacity 0.18s ease;
+}
+
+.editor.is-dragging .drop-overlay {
+  opacity: 0.96;
+}
+
+.drop-title {
+  font-weight: 700;
+  font-size: 16px;
+  color: var(--fg);
+}
+
+.drop-sub {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+textarea {
+  display: block;
+  width: 100%;
+  min-height: 40vh;
+  resize: vertical;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--fg);
+  padding: 10px 12px;
+  font: 16px/1.7 Georgia, "Times New Roman", serif;
+}
+
+textarea::placeholder {
+  color: var(--muted);
+  opacity: 0.75;
+}
+
+/* =========================================================
+   TEMPLATES & OPÇÕES
+   ========================================================= */
+.template-bar {
+  margin: 10px 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--bg);
+}
+
+.template-title {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+
+.template-btn {
+  font-size: 12px;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 2px 2px;
+  flex-wrap: wrap;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--soft);
+  border: 1px solid transparent;
+  border-radius: 10px;
+  padding: 6px 10px;
+  font-size: 11px;
+  color: var(--muted);
+  transition: border-color 0.15s ease;
+}
+
+.option:focus-within {
+  border-color: var(--line);
+  background: var(--panel);
+}
+
+.option input {
+  width: 42px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--fg);
+  font-weight: 600;
+  text-align: center;
+}
+
+.status {
+  color: var(--muted);
+  font-size: 12px;
+  padding: 10px 4px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.status.error {
+  color: #c92a2a;
+}
+
+.export-bar {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+  margin: 6px 0 18px;
+}
+
+/* =========================================================
+   VISUALIZAÇÃO DE PÁGINAS (A4)
+   ========================================================= */
+#preview {
+  margin-top: 12px;
+}
+
+.page {
+  width: 210mm;
+  min-height: 297mm;
+  margin: 0 auto 22px;
+  padding: 20mm 18mm;
+  background: var(--page);
+  color: var(--fg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: var(--page-shadow);
+  break-after: page;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.chapter {
+  margin: 0 0 24px;
+  font: 700 27px/1.15 Georgia, "Times New Roman", serif;
+}
+
+.subtitle {
+  margin: 22px 0 10px;
+  font: 700 18px/1.25 Georgia, "Times New Roman", serif;
+}
+
+.para {
+  margin: 0 0 14px;
+  font: 16px/1.72 Georgia, "Times New Roman", serif;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.callout {
+  margin: 17px 0;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--callout);
+}
+
+.callout-label {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--muted);
+  font: 700 10px/1 monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.callout .para {
+  margin: 0;
+}
+
+.page-number {
+  position: relative;
+  text-align: right;
+  margin-top: 25px;
+  color: var(--muted);
+  font: 10px monospace;
+}
+
+/* =========================================================
+   RESPONSIVIDADE & IMPRESSÃO
+   ========================================================= */
+@media (max-width: 700px) {
+  .top {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .actions {
+    justify-content: flex-start;
+  }
+  .page {
+    width: 100%;
+    min-height: 0;
+    padding: 28px 22px 55px;
+    border-radius: 18px;
+  }
+}
+
+@media print {
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    color-adjust: exact !important;
+  }
+
+  body {
+    padding: 0;
+    background: var(--print-bg, #ffffff) !important;
+  }
+
+  .top, .editor, .template-bar, .status, .export-bar {
+    display: none !important;
+  }
+
+  #preview {
+    margin: 0;
+  }
+
+  .page {
+    margin: 0;
+    width: 210mm;
+    min-height: 297mm;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    color: var(--print-fg, #141417) !important;
+    background: var(--print-page, #ffffff) !important;
+  }
+
+  .chapter, .subtitle, .para {
+    color: var(--print-fg, #141417) !important;
+  }
+
+  .callout {
+    background: var(--print-callout, #f6f6f2) !important;
+    border: 1px solid var(--print-line, #dcdcd6) !important;
+    color: var(--print-fg, #141417) !important;
+  }
+
+  .callout-label, .page-number {
+    color: var(--print-muted, #5c5c57) !important;
+  }
+}
+</style>
+</head>
+
+<body>
+<main class="app">
+
+  <header class="top">
+    <div>
+      <div class="brand">Ready Formatter</div>
+      <div class="sub">texto original intacto · estrutura sem reescrita</div>
+    </div>
+
+    <div class="actions">
+      <label class="file-btn" title="Selecionar arquivo .txt ou .md">
+        Importar
+        <input id="file" type="file" accept=".txt,.md,text/plain,text/markdown">
+      </label>
+      <button id="paste" title="Colar da área de transferência">Paste</button>
+      <button id="downloadOriginal" title="Baixar texto sem formatação">Baixar original</button>
+
+      <label class="switch" title="Alternar entre modo claro e escuro">
+        <span id="themeLabel">Light</span>
+        <input id="theme" type="checkbox">
+      </label>
+    </div>
+  </header>
+
+  <section class="editor" id="dropZone">
+    <!-- Sobreposição visual ao arrastar arquivo -->
+    <div class="drop-overlay" id="dropOverlay">
+      <div class="drop-title">Solte o arquivo aqui</div>
+      <div class="drop-sub">Suporta arquivos .txt e .md</div>
+    </div>
+
+    <textarea id="input" spellcheck="false"
+      placeholder="Cole seu texto aqui ou arraste um arquivo (.txt / .md)..."></textarea>
+
+    <div class="template-bar">
+      <div class="template-title">TEMPLATE DE FORMATAÇÃO</div>
+
+      <div class="templates">
+        <button class="template-btn active" data-template="book">
+          Livro
+        </button>
+
+        <button class="template-btn" data-template="document">
+          Documento
+        </button>
+
+        <button class="template-btn" data-template="tts">
+          Narrativa TTS
+        </button>
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <div class="options">
+        <label class="option">
+          mínimo
+          <input id="minWords" type="number" min="1" max="30" value="4">
+          palavras
+        </label>
+
+        <label class="option">
+          máximo
+          <input id="maxWords" type="number" min="3" max="40" value="12">
+          palavras
+        </label>
+
+        <label class="option">
+          subtítulo
+          <input id="subEvery" type="number" min="2" max="9" value="3">
+          parágrafos
+        </label>
+
+        <label class="option">
+          capítulo
+          <input id="chapterEvery" type="number" min="3" max="18" value="9">
+          parágrafos
+        </label>
+      </div>
+
+      <button id="format" class="active">Formatar</button>
+    </div>
+  </section>
+
+  <div id="status" class="status">
+    Nenhum texto processado.
+  </div>
+
+  <div class="export-bar">
+    <button id="copyResult">
+      Copiar resultado
+    </button>
+
+    <button id="downloadMd">
+      Download Markdown
+    </button>
+
+    <button id="downloadTxt">
+      Download TXT formatado
+    </button>
+
+    <button id="printLight" title="Gerar PDF/A4 com fundo claro e alto contraste">
+      PDF / A4 (Light)
+    </button>
+
+    <button id="printDark" title="Gerar PDF/A4 em modo escuro (Faro/Dark)">
+      PDF / A4 (Dark)
+    </button>
+  </div>
+
+  <section id="preview"></section>
+
+</main>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+
+  const input = $("input");
+  const preview = $("preview");
+  const status = $("status");
+  const dropZone = $("dropZone");
+  const themeCheckbox = $("theme");
+  const themeLabel = $("themeLabel");
+  const metaThemeColor = document.querySelector('meta[name="theme-color"]');
+
+  let currentTemplate = "book";
+  let lastDocument = null;
+
+  /* =========================================================
+     UTILITÁRIOS DE STATUS
+     ========================================================= */
+  function setStatus(message, isError = false) {
+    status.textContent = message;
+    if (isError) {
+      status.classList.add("error");
+    } else {
+      status.classList.remove("error");
+    }
+  }
+
+  /* =========================================================
+     LEITURA DE ARQUIVOS & DRAG-AND-DROP
+     ========================================================= */
+  async function loadTextFile(file) {
+    if (!file) return;
+
+    const validExtensions = /\.(txt|md|markdown|text)$/i;
+    const isTextType = file.type.startsWith("text/") || validExtensions.test(file.name);
+
+    if (!isTextType && file.type !== "") {
+      setStatus(`Formato não suportado (${file.name}). Use arquivos .txt ou .md.`, true);
+      return;
+    }
+
+    try {
+      const content = await file.text();
+      input.value = content;
+      format();
+      setStatus(`Arquivo "${file.name}" carregado · ${status.textContent}`);
+    } catch (err) {
+      setStatus("Erro ao ler o arquivo selecionado.", true);
+    }
+  }
+
+  // Previne comportamento padrão do navegador ao arrastar arquivos na janela
+  ["dragenter", "dragover", "dragleave", "drop"].forEach(eventName => {
+    window.addEventListener(eventName, e => {
+      e.preventDefault();
+      e.stopPropagation();
+    }, false);
+  });
+
+  // Controle preciso de entrada e saída na zona de drop
+  let dragCounter = 0;
+
+  dropZone.addEventListener("dragenter", e => {
+    e.preventDefault();
+    dragCounter++;
+    if (e.dataTransfer && e.dataTransfer.types.includes("Files")) {
+      dropZone.classList.add("is-dragging");
+    }
+  });
+
+  dropZone.addEventListener("dragover", e => {
+    e.preventDefault();
+    if (e.dataTransfer) {
+      e.dataTransfer.dropEffect = "copy";
+    }
+  });
+
+  dropZone.addEventListener("dragleave", e => {
+    e.preventDefault();
+    dragCounter--;
+    if (dragCounter <= 0) {
+      dragCounter = 0;
+      dropZone.classList.remove("is-dragging");
+    }
+  });
+
+  dropZone.addEventListener("drop", async e => {
+    e.preventDefault();
+    dragCounter = 0;
+    dropZone.classList.remove("is-dragging");
+
+    const files = e.dataTransfer?.files;
+    if (files && files.length > 0) {
+      await loadTextFile(files[0]);
+    }
+  });
+
+  /* =========================================================
+     PROCESSAMENTO DO TEXTO ORIGINAL
+     ========================================================= */
+  function sentenceEnd(text, index) {
+    const ch = text[index];
+    if (ch !== "." && ch !== "!" && ch !== "?" && ch !== "…") return false;
+
+    const prev = text[index - 1] || "";
+    const next = text[index + 1] || "";
+
+    // Não quebra números decimais ou seções (ex: 3.1, 3.2)
+    if (/\d/.test(prev) && /\d/.test(next)) return false;
+
+    // Não quebra URLs ou extensões de arquivo (ex: youtube.com, arquivo.mp3)
+    if (ch === "." && /[a-zA-Z0-9_-]/.test(prev) && /[a-zA-Z0-9_-]/.test(next)) return false;
+
+    // Não quebra reticências (...) no meio
+    if (ch === "." && (prev === "." || next === ".")) return false;
+
+    return true;
+  }
+
+  function isStructuralLine(line) {
+    const trimmed = line.trim();
+    if (!trimmed) return false;
+    return (
+      /^#{1,6}\s/.test(trimmed) ||           // Títulos Markdown (#, ##)
+      /^::[a-zA-Z]+/.test(trimmed) ||        // Callouts (::info, ::success)
+      /^(\[\[btn:|\[\s*[💬✨])/.test(trimmed) || // Botões e links de ação
+      /^([-*•✔]\s|\d+\.\s)/.test(trimmed) || // Listas
+      /^>/.test(trimmed) ||                  // Citações
+      /^([-—⸻─_=]{3,})$/.test(trimmed)       // Separadores visuais
+    );
+  }
+
+  function classify(text) {
+    const trimmed = text.trim();
+    if (!trimmed) return "normal";
+
+    if (/^```/.test(trimmed)) return "code";
+    if (/^#{1,6}\s/.test(trimmed)) return "heading";
+    if (/^::[a-zA-Z]+/.test(trimmed)) return "callout_md";
+    if (/^([-—⸻─_=]{3,})$/.test(trimmed)) return "divider";
+
+    let i = text.length - 1;
+    while (i >= 0 && /\s/.test(text[i])) i--;
+
+    if (i < 0) return "normal";
+    if (text[i] === "?") return "question";
+    if (text[i] === "!") return "affirmation";
+
+    return "normal";
+  }
+
+  /*
+   * Mantém o texto original intacto via slice().
+   * Protege blocos de código/ASCII (```), URLs, numeração (3.1)
+   * e linhas estruturais Markdown.
+   */
+  function buildParagraphs(text) {
+    const paragraphs = [];
+    const minWords = Math.max(1, Number($("minWords").value) || 4);
+
+    // Divide preservando blocos cercados por ``` (ASCII / Código)
+    const segments = text.split(/(```[\s\S]*?```)/g);
+
+    for (const segment of segments) {
+      if (!segment) continue;
+
+      // Bloco ASCII / Código intacto
+      if (segment.startsWith("```") && segment.endsWith("```") && segment.length >= 6) {
+        paragraphs.push({
+          text: segment,
+          type: "code",
+          isStructural: true
+        });
+        continue;
+      }
+
+      // Processa linha a linha para respeitar estrutura Markdown já existente
+      const lines = segment.split(/\r?\n/);
+      let buffer = "";
+
+      const flushBuffer = () => {
+        if (!buffer) return;
+        let start = 0;
+        let words = 0;
+
+        for (let i = 0; i < buffer.length; i++) {
+          if (i === 0 || /\s/.test(buffer[i - 1])) {
+            if (!/\s/.test(buffer[i])) words++;
+          }
+
+          if (!sentenceEnd(buffer, i)) continue;
+          if (words < minWords) continue;
+
+          // Inclui aspas de fechamento coladas à pontuação (ex: .” ou !”)
+          let end = i + 1;
+          while (end < buffer.length && /["”'’)\]]/.test(buffer[end])) {
+            end++;
+          }
+
+          const original = buffer.slice(start, end);
+          if (original.trim()) {
+            paragraphs.push({
+              text: original,
+              type: classify(original),
+              isStructural: false
+            });
+          }
+
+          start = end;
+          words = 0;
+        }
+
+        if (start < buffer.length) {
+          const remaining = buffer.slice(start);
+          if (remaining.trim()) {
+            paragraphs.push({
+              text: remaining,
+              type: classify(remaining),
+              isStructural: false
+            });
+          }
+        }
+
+        buffer = "";
+      };
+
+      for (let idx = 0; idx < lines.length; idx++) {
+        const line = lines[idx];
+        const withNewline = idx < lines.length - 1 ? line + "\n" : line;
+
+        if (isStructuralLine(line)) {
+          flushBuffer();
+          paragraphs.push({
+            text: line,
+            type: classify(line),
+            isStructural: true
+          });
+        } else if (!line.trim()) {
+          flushBuffer();
+        } else {
+          buffer += withNewline;
+        }
+      }
+
+      flushBuffer();
+    }
+
+    if (!paragraphs.length && text.length) {
+      paragraphs.push({
+        text,
+        type: classify(text),
+        isStructural: false
+      });
+    }
+
+    return paragraphs;
+  }
+
+  /* =========================================================
+     GERAÇÃO DE TÍTULOS
+     ========================================================= */
+  function titleFrom(text, maxWords) {
+    // Remove símbolos de decoração antes de extrair palavras para título
+    const clean = text.replace(/^[#>*\-•✔:┌┐└┘│─—⸻\s]+/, "");
+    const words = clean.match(/[a-zA-ZÀ-ÿ0-9]+/g) || [];
+    if (!words.length) return "Seção";
+
+    const first = words.slice(0, 3).join(" ");
+    const last = words.slice(-2).reverse().join(" ");
+
+    let result = first;
+    if (words.length > 3) {
+      result += " — " + last;
+    }
+
+    return result
+      .split(/\s+/)
+      .slice(0, maxWords)
+      .join(" ");
+  }
+
+  /* =========================================================
+     CONFIGURAÇÃO DE TEMPLATES
+     ========================================================= */
+  function templateConfig() {
+    if (currentTemplate === "document") {
+      return {
+        chapterEvery: 6,
+        subtitleEvery: 3,
+        chapterWords: 2
+      };
+    }
+
+    if (currentTemplate === "tts") {
+      return {
+        chapterEvery: 12,
+        subtitleEvery: 6,
+        chapterWords: 2
+      };
+    }
+
+    return {
+      chapterEvery: Math.max(3, Number($("chapterEvery").value) || 9),
+      subtitleEvery: Math.max(2, Number($("subEvery").value) || 3),
+      chapterWords: 2
+    };
+  }
+
+  /* =========================================================
+     EXPORTAÇÃO: MARKDOWN & TXT
+     ========================================================= */
+  function buildMarkdown(paragraphs) {
+    const cfg = templateConfig();
+    const lines = [];
+    const hasExistingHeadings = paragraphs.some(p => p.type === "heading");
+    let proseCount = 0;
+
+    paragraphs.forEach(item => {
+      // Se o texto já possui estrutura Markdown própria, preserva sem poluir
+      if (item.isStructural || hasExistingHeadings) {
+        lines.push(item.text.trimEnd());
+        lines.push("");
+        return;
+      }
+
+      proseCount++;
+      const n = proseCount;
+
+      if (n === 1 || (n > 1 && (n - 1) % cfg.chapterEvery === 0)) {
+        lines.push("# " + titleFrom(item.text, cfg.chapterWords));
+        lines.push("");
+      } else if (n > 1 && (n - 1) % cfg.subtitleEvery === 0) {
+        lines.push("## " + titleFrom(item.text, 8));
+        lines.push("");
+      }
+
+      if (item.type === "question") {
+        lines.push("> [QUESTION] " + item.text.trim());
+      } else if (item.type === "affirmation") {
+        lines.push("> [AFFIRMATION] " + item.text.trim());
+      } else {
+        lines.push(item.text.trim());
+      }
+
+      lines.push("");
+    });
+
+    return lines.join("\n").trim() + "\n";
+  }
+
+  function buildTxt(paragraphs) {
+    const cfg = templateConfig();
+    const lines = [];
+    const hasExistingHeadings = paragraphs.some(p => p.type === "heading");
+    let proseCount = 0;
+
+    paragraphs.forEach(item => {
+      if (item.isStructural || hasExistingHeadings) {
+        lines.push(item.text.trimEnd());
+        lines.push("");
+        return;
+      }
+
+      proseCount++;
+      const n = proseCount;
+
+      if (n === 1 || (n > 1 && (n - 1) % cfg.chapterEvery === 0)) {
+        lines.push(titleFrom(item.text, cfg.chapterWords));
+        lines.push("");
+      } else if (n > 1 && (n - 1) % cfg.subtitleEvery === 0) {
+        lines.push(titleFrom(item.text, 8));
+        lines.push("");
+      }
+
+      if (item.type === "question") {
+        lines.push("[QUESTION]");
+        lines.push(item.text.trim());
+      } else if (item.type === "affirmation") {
+        lines.push("[AFFIRMATION]");
+        lines.push(item.text.trim());
+      } else {
+        lines.push(item.text.trim());
+      }
+
+      lines.push("");
+    });
+
+    return lines.join("\n").trim() + "\n";
+  }
+
+  /* =========================================================
+     RENDERIZAÇÃO NA PÁGINA
+     ========================================================= */
+  function format() {
+    const text = input.value;
+    preview.innerHTML = "";
+
+    if (!text.length) {
+      lastDocument = null;
+      setStatus("Nenhum texto processado.");
+      return;
+    }
+
+    const paragraphs = buildParagraphs(text);
+    const cfg = templateConfig();
+    const hasExistingHeadings = paragraphs.some(p => p.type === "heading");
+    let proseCount = 0;
+
+    let page = document.createElement("article");
+    page.className = "page";
+    preview.append(page);
+
+    paragraphs.forEach((item, index) => {
+      // Renderização fiel de blocos ASCII / Código
+      if (item.type === "code") {
+        const pre = document.createElement("pre");
+        pre.className = "callout";
+        pre.style.font = "12px/1.4 monospace";
+        pre.style.overflowX = "auto";
+        pre.style.whiteSpace = "pre";
+        pre.textContent = item.text.replace(/^```[a-zA-Z]*\n?|\n?```$/g, "");
+        page.append(pre);
+      } else if (item.type === "heading") {
+        const isH1 = /^#\s/.test(item.text.trim());
+        const el = document.createElement(isH1 ? "h1" : "h2");
+        el.className = isH1 ? "chapter" : "subtitle";
+        el.textContent = item.text.replace(/^#{1,6}\s+/, "");
+        page.append(el);
+      } else if (item.type === "divider") {
+        const hr = document.createElement("hr");
+        hr.style.border = "0";
+        hr.style.borderTop = "1px solid var(--line)";
+        hr.style.margin = "18px 0";
+        page.append(hr);
+      } else {
+        if (!item.isStructural && !hasExistingHeadings) {
+          proseCount++;
+          const n = proseCount;
+
+          if (n === 1 || (n > 1 && (n - 1) % cfg.chapterEvery === 0)) {
+            const chapter = document.createElement("h1");
+            chapter.className = "chapter";
+            chapter.textContent = titleFrom(item.text, cfg.chapterWords);
+            page.append(chapter);
+          } else if (n > 1 && (n - 1) % cfg.subtitleEvery === 0) {
+            const subtitle = document.createElement("h2");
+            subtitle.className = "subtitle";
+            subtitle.textContent = titleFrom(item.text, 8);
+            page.append(subtitle);
+          }
+        }
+
+        if (item.type === "question" || item.type === "affirmation" || item.type === "callout_md") {
+          const callout = document.createElement("div");
+          callout.className = "callout";
+
+          const label = document.createElement("span");
+          label.className = "callout-label";
+          if (item.type === "callout_md") {
+            const match = item.text.trim().match(/^::([a-zA-Z]+)/);
+            label.textContent = match ? match[1].toUpperCase() : "INFO";
+          } else {
+            label.textContent = item.type === "question" ? "°" : "•";
+          }
+
+          const p = document.createElement("p");
+          p.className = "para";
+          p.textContent = item.text.replace(/^::[a-zA-Z]+\s*/, "");
+
+          callout.append(label, p);
+          page.append(callout);
+        } else {
+          const p = document.createElement("p");
+          p.className = "para";
+          p.textContent = item.text;
+          page.append(p);
+        }
+      }
+
+      if (page.scrollHeight > page.clientHeight && index < paragraphs.length - 1) {
+        page = document.createElement("article");
+        page.className = "page";
+        preview.append(page);
+      }
+    });
+
+    [...preview.querySelectorAll(".page")].forEach((p, i) => {
+      const number = document.createElement("div");
+      number.className = "page-number";
+      number.textContent = String(i + 1);
+      p.append(number);
+    });
+
+    lastDocument = {
+      paragraphs,
+      markdown: buildMarkdown(paragraphs),
+      txt: buildTxt(paragraphs)
+    };
+
+    setStatus(
+      `${paragraphs.length} parágrafos · ` +
+      `${preview.querySelectorAll(".page").length} páginas · ` +
+      `template: ${currentTemplate}`
+    );
+  }
+
+  /* =========================================================
+     EVENTOS DE INTERFACE
+     ========================================================= */
+  document.querySelectorAll("[data-template]").forEach(button => {
+    button.onclick = () => {
+      document.querySelectorAll("[data-template]").forEach(b => b.classList.remove("active"));
+      button.classList.add("active");
+      currentTemplate = button.dataset.template;
+      format();
+    };
+  });
+
+  $("file").onchange = async event => {
+    const file = event.target.files[0];
+    await loadTextFile(file);
+    event.target.value = "";
+  };
+
+  $("paste").onclick = async () => {
+    try {
+      input.value = await navigator.clipboard.readText();
+      format();
+    } catch {
+      input.focus();
+      setStatus("Acesso ao clipboard bloqueado. Use Ctrl+V (ou Cmd+V) no campo de texto.", true);
+    }
+  };
+
+  $("downloadOriginal").onclick = () => {
+    const blob = new Blob([input.value], { type: "text/plain;charset=utf-8" });
+    save(blob, "texto-original.txt");
+  };
+
+  $("copyResult").onclick = async () => {
+    if (!lastDocument) format();
+    if (!lastDocument) return;
+
+    try {
+      await navigator.clipboard.writeText(lastDocument.markdown);
+      setStatus("Resultado Markdown copiado para a área de transferência.");
+    } catch {
+      const area = document.createElement("textarea");
+      area.value = lastDocument.markdown;
+      document.body.append(area);
+      area.select();
+      document.execCommand("copy");
+      area.remove();
+      setStatus("Resultado copiado.");
+    }
+  };
+
+  $("downloadMd").onclick = () => {
+    if (!lastDocument) format();
+    if (!lastDocument) return;
+
+    const blob = new Blob([lastDocument.markdown], { type: "text/markdown;charset=utf-8" });
+    save(blob, `texto-${currentTemplate}.md`);
+  };
+
+  $("downloadTxt").onclick = () => {
+    if (!lastDocument) format();
+    if (!lastDocument) return;
+
+    const blob = new Blob([lastDocument.txt], { type: "text/plain;charset=utf-8" });
+    save(blob, `texto-${currentTemplate}.txt`);
+  };
+
+  function save(blob, name) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function printWithTheme(mode) {
+    if (!input.value.trim()) {
+      setStatus("Adicione um texto antes de gerar o PDF.", true);
+      return;
+    }
+
+    format();
+
+    const rootStyle = document.documentElement.style;
+    if (mode === "dark") {
+      rootStyle.setProperty("--print-bg", "#0c0c0e");
+      rootStyle.setProperty("--print-page", "#171719");
+      rootStyle.setProperty("--print-fg", "#f5f5f2");
+      rootStyle.setProperty("--print-callout", "#222226");
+      rootStyle.setProperty("--print-line", "#303035");
+      rootStyle.setProperty("--print-muted", "#9b9b9a");
+    } else {
+      rootStyle.setProperty("--print-bg", "#ffffff");
+      rootStyle.setProperty("--print-page", "#ffffff");
+      rootStyle.setProperty("--print-fg", "#141417");
+      rootStyle.setProperty("--print-callout", "#f6f6f2");
+      rootStyle.setProperty("--print-line", "#dcdcd6");
+      rootStyle.setProperty("--print-muted", "#5c5c57");
+    }
+
+    setTimeout(() => {
+      window.print();
+    }, 120);
+  }
+
+  $("printLight").onclick = () => printWithTheme("light");
+  $("printDark").onclick = () => printWithTheme("dark");
+
+  $("format").onclick = format;
+  input.addEventListener("input", format);
+
+  ["minWords", "maxWords", "subEvery", "chapterEvery"].forEach(id => {
+    $(id).addEventListener("change", format);
+  });
+
+  /* =========================================================
+     GERENCIAMENTO DE TEMA (LIGHT / DARK)
+     ========================================================= */
+  function applyTheme(isDark) {
+    const theme = isDark ? "dark" : "light";
+    document.documentElement.dataset.theme = theme;
+    themeCheckbox.checked = isDark;
+    themeLabel.textContent = isDark ? "Dark" : "Light";
+
+    if (metaThemeColor) {
+      metaThemeColor.setAttribute("content", isDark ? "#0c0c0e" : "#f3f3f0");
+    }
+
+    localStorage.setItem("ready_formatter_theme", theme);
+  }
+
+  const savedTheme = localStorage.getItem("ready_formatter_theme");
+  const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+
+  // Inicia no modo salvo ou padrão Light
+  if (savedTheme) {
+    applyTheme(savedTheme === "dark");
+  } else {
+    applyTheme(false);
+  }
+
+  themeCheckbox.onchange = e => {
+    applyTheme(e.target.checked);
+  };
+
+  /* Inicialização */
+  format();
+})();
+</script>
+
+</body>
+</html>
