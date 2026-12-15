@@ -6,7 +6,8 @@
     const E = id => document.getElementById(id);
     const catalog = [
         {title:'Workspace · Home', url:'apps/workspace-home.html', icon:'78', description:'Home local Δ50'},
-        {title:'78KARD · Home ARX', url:'apps/kard-home.html', icon:'ARX', description:'Kard original do anexo'},
+        {title:'Text-book', url:'apps/universo/Texto-book.html', icon:'▤', description:'Formatador de livros'},
+        {title:'a€OEM', url:'apps/universo/%C3%B0%C5%B8%C2%A6%E2%80%A0%E2%8A%95OEM-.html', icon:'⊕', description:'Espaço da Mente · Fractal 369'},
                 {title:'Nanai Scroll', url:'apps/universo/nanai.html', icon:'▣'},
         {title:'Dual Kard Mônada', url:'apps/universo/monada.html', icon:'◈'},
         {title:'Domrii Slice 939', url:'apps/universo/slice.html', icon:'[=]'},
