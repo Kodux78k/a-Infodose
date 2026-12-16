@@ -1,13 +1,14 @@
 <!doctype html>
-<html lang="pt-BR" data-theme="night" data-tts-owner="document" data-tts-ignore><head>
+<html lang="pt-BR" data-theme="night" data-tts-owner="document" data-tts-ignore data-nebula-global-reader><head>
 
 <script data-nebula-passage-routing>
 /* O Nébula possui os cliques de leitura. O bridge antigo não recebe o mesmo clique. */
 (() => {
-  const targetText = '#nsCopy :is(p,h1,h2,h3,h4,h5,h6,li,blockquote,.callout,.tb-pair), #nsCopy:not(.ns-book)';
+  const targetText = ':is(#nsCopy,#nebulaDeckBody) :is(p,h1,h2,h3,h4,h5,h6,li,blockquote,.callout,.tb-pair), #nsCopy:not(.ns-book)';
   const ignore = 'a,button,input,select,textarea,pre,code,[role="button"],[contenteditable]';
   function route(event) {
-    if (event.defaultPrevented || !event.target?.closest || !document.getElementById('nebulaSliceDialog')?.open) return;
+    if (!event.isTrusted || event.defaultPrevented || !event.target?.closest) return;
+    if (!document.getElementById('nebulaSliceDialog')?.open && !event.target.closest('#nebulaDeckBody')) return;
     if (event.type === 'keydown' && (event.repeat || !['Enter',' '].includes(event.key))) return;
     if (event.target.closest(ignore) || document.getSelection()?.toString().trim()) return;
     const block = event.target.closest(targetText);
@@ -10203,6 +10204,10 @@ border-radius: 50%;
         <button type="button" id="nebulaDeckPrev" aria-label="Slide anterior">‹</button>
         <button type="button" id="nebulaDeckNext" aria-label="Próximo slide">›</button>
       </header>
+      <div class="nebula-view-height">
+        <label for="nebulaViewHeight">View Height</label>
+        <button type="button" id="nebulaViewHeight" aria-controls="nebulaDeckBody" aria-pressed="false">100 vh</button>
+      </div>
       <input type="range" id="nebulaDeckRange" min="1" max="1" value="1" step="1" aria-label="Ir para slide" disabled>
       <div id="nebulaDeckBody" tabindex="0" aria-label="Conteúdo do slide"></div>
     </section>
@@ -10314,12 +10319,12 @@ border-radius: 50%;
       <div id="libDockZone"></div>
 
 <div class="io-row">
-        <button id="importBtn" class="ov-btn" title="Importar PDF, ZIP, MD, TXT ou HTML">📂</button>
+        <button id="importBtn" class="ov-btn" title="Importar TXT, Markdown ou PDF">📂</button>
         <button type="button" id="quickPasteBtn" title="Colar texto" aria-label="Colar texto" class="nq-paste"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="16" rx="2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M8 12h8m-8 4h6"/></svg></button>
         <button id="exportBtn" class="btn" style="background:linear-gradient(90deg,#d9e9ff,#ffffff);">Export</button>
         <button id="clearLibBtn" class="btn" style="background:#ffe3e6; color:#7a1a25">Clear Lib</button>
         <button id="clearUiBtn" class="btn" style="background:#efe6ff; color:#3b247b" title="Apaga configurações">Clear UI</button>
-        <input id="filePicker" type="file" accept=".pdf,.zip,.md,.txt,.html,.htm" multiple="">
+        <input id="filePicker" type="file" accept=".txt,.md,.markdown,.pdf" multiple="">
       </div>
 
       <div class="row">
@@ -11171,10 +11176,14 @@ border-radius: 50%;
   async function onPickFiles(ev){
     const allFiles = Array.from(ev.target.files||[]); ev.target.value = '';
     if(!allFiles.length) return;
-    const mds   = allFiles.filter(f=> /\.(md|txt|html?)$/i.test(f.name));
-    const zips  = allFiles.filter(f=> /\.zip$/i.test(f.name));
-    const pdfs  = allFiles.filter(f=> /\.pdf$/i.test(f.name));
-
+    const mds = allFiles.filter(file => /\.(txt|md|markdown)$/i.test(file.name));
+    const pdfs = allFiles.filter(file => /\.pdf$/i.test(file.name));
+    const ignored = allFiles.length - mds.length - pdfs.length;
+    const formats = 'Só é possível importar TXT, Markdown e PDF.';
+    if (!mds.length && !pdfs.length) {
+      importStatus.textContent = formats;
+      return;
+    }
     if(pdfs.length){
       importStatus.textContent = `Importando ${pdfs.length} PDF(s)...`;
       for(let i=0;i<pdfs.length;i++){
@@ -11185,47 +11194,26 @@ border-radius: 50%;
         await new Promise(r=>setTimeout(r,30));
       }
       importStatus.textContent = 'Import PDFs concluído';
-      setTimeout(()=>{ importBar.style.width='0%'; importStatus.textContent='Pronto'; }, 1500);
     }
     if(mds.length){
       importStatus.textContent = `Importando ${mds.length} texto(s)...`;
       for(const f of mds){
-        const raw = await f.text();
-        const fromHtml = /\.html?$/i.test(f.name);
-        const text = fromHtml ? extractImportedHtmlText(raw) : raw;
+        const text = await f.text();
         if (!text.trim()) continue;
         const firstLine = text.split(/\n/).map(l=>l.replace(/^#+\s*/,'')).find(l=>l.trim().length>2) || f.name;
         const shortTitle = firstLine.trim().slice(0,40);
         const id = 'md-'+Date.now()+'-'+Math.floor(Math.random()*99999);
         const blob = new Blob([text],{type:'text/plain'});
         const paras = window.NebulaVisualSlice.paragraphs(text);
-        await dbPut({id, name:shortTitle+(fromHtml ? '.html' : /\.md$/i.test(f.name) ? '.md' : '.txt'), blob, size:blob.size, savedAt:Date.now(), pages:1, type:'md', _paras:JSON.stringify(paras), snippet:paras[0]?.text?.slice(0,120)||''});
+        await dbPut({id, name:shortTitle+(/\.(md|markdown)$/i.test(f.name) ? '.md' : '.txt'), blob, size:blob.size, savedAt:Date.now(), pages:1, type:'md', _paras:JSON.stringify(paras), snippet:paras[0]?.text?.slice(0,120)||''});
       }
       importStatus.textContent = 'Textos importados ✓';
-      setTimeout(()=>{ importBar.style.width='0%'; importStatus.textContent='Pronto'; }, 1500);
-    }
-    if(zips.length){
-      const JSZip = await library('zip').catch(error => { importStatus.textContent = error.message; return null; });
-      if (!JSZip) { await renderLibrary(); return; }
-      for(const z of zips){
-        importStatus.textContent = `Abrindo ZIP: ${z.name}`;
-        const zip = await JSZip.loadAsync(z);
-        const names = Object.keys(zip.files).filter(n=>!zip.files[n].dir && /\.pdf$/i.test(n));
-        if(!names.length){ importStatus.textContent = 'ZIP sem PDFs'; continue; }
-        let done=0;
-        for(const n of names){
-          const u8 = await zip.files[n].async('uint8array');
-          const blob = new Blob([u8],{type:'application/pdf'});
-          const id = 'pdf-'+Date.now()+'-'+Math.floor(Math.random()*99999);
-          await dbPut({id, name:n.split('/').pop(), blob, size:blob.size, savedAt:Date.now(), pages:0});
-          done++; const pct = Math.round(done/names.length*100);
-          importBar.style.width = pct+'%'; importStatus.textContent = `Import ZIP ${done}/${names.length} (${pct}%)`;
-          await new Promise(r=>setTimeout(r,30));
-        }
-      }
-      setTimeout(()=>{ importBar.style.width='0%'; importStatus.textContent='Pronto'; }, 1500);
     }
     await renderLibrary();
+    importBar.style.width = '0%';
+    if (ignored) {
+      importStatus.textContent = 'Importação concluída. ' + ignored + ' arquivo(s) ignorado(s): use TXT, Markdown ou PDF.';
+    }
   }
 
   async function onExportZip(){
@@ -11564,6 +11552,7 @@ border-radius: 50%;
     if (voice) sample.voice = voice;
     sample.rate = Number(rateRange.value) || 1;
     sample.pitch = Number(document.getElementById('pitchRange')?.value ?? 1);
+    window.NebulaVoiceCfg?.apply(sample);
     const finish = () => { if (utter === sample) utter = null; };
     sample.onend = sample.onerror = finish;
     utter = sample;
@@ -12302,7 +12291,54 @@ border-radius: 50%;
   sliceUi.Original.onclick = () => { sliceDialog.close(); openViewerForCurrent(); };
 
   // A leitura de um bloco não altera o capítulo, progresso ou fila do documento.
+  // Índice global: páginas do documento, com os blocos visíveis da página tocada.
+  function readInSession(block, stopLocal) {
+    ensureSpeechChunks();
+    const pageIndex = block.closest('#nebulaDeckBody') ? deckPageIndex() : sliceViewIndex;
+    if (pageIndex < 0) return false;
+    const root = block.closest('#nsCopy, #nebulaDeckBody');
+    if (!root) return false;
+    const selector = 'p,h1,h2,h3,h4,h5,h6,li,blockquote,.callout,.tb-pair';
+    const visible = [...root.querySelectorAll(selector)].filter(element =>
+      !element.querySelector(selector) && !element.closest('pre,code,button,[hidden]') && element.innerText.trim());
+    if (!visible.includes(block)) {
+      for (let i = visible.length - 1; i >= 0; i--) {
+        if (block.contains(visible[i])) visible.splice(i, 1);
+      }
+      visible.push(block);
+      visible.sort((a, b) => a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
+    }
+    const blocks = [], marks = [];
+    let selected = -1;
+    function append(text, node) {
+      const clean = String(text || '').trim();
+      if (!clean) return;
+      for (let i = 0; i < clean.length; i += 3500) {
+        if (node === block && selected < 0) selected = blocks.length;
+        blocks.push(clean.slice(i, i + 3500));
+        marks.push(node);
+      }
+    }
+    sliceMap.forEach((page, i) => {
+      if (pageIndex === i) {
+        visible.forEach(element => {
+          const parts = prepareNebulaSpeech([{text: element.innerText}])[0] || [];
+          const spoken = parts.map(part => part.spoken).join(' ');
+          append(spoken, element);
+        });
+      } else {
+        if (page.spoken) append(page.spoken, null);
+        else for (let p = page.paragraph; p <= (page.through ?? page.paragraph); p++) {
+          const chunks = speechChunks[p] || [];
+          append(chunks.map(chunk => chunk.spoken).join(' '), null);
+        }
+      }
+    });
+    return selected >= 0 && window.NebulaGlobalReader?.read(blocks, marks, selected, stopLocal);
+  }
+
   function speakPassage(block) {
+    if (readInSession(block, () => { closeSpeechRun(); current.playing = false; setPP(false); })) return;
     if (!window.speechSynthesis || !canStartVoice()) return;
     if (selectedPassage === block) { closeSpeechRun(); return; }
     const text = block.innerText.trim();
@@ -12322,6 +12358,7 @@ border-radius: 50%;
       if (voice) passage.voice = voice;
       passage.rate = Number(rateRange.value) || 1;
       passage.pitch = Number(document.getElementById('pitchRange')?.value ?? settings.pitch ?? 1);
+      window.NebulaVoiceCfg?.apply(passage);
       const finish = ok => {
         if (generation !== speechGeneration || utter !== passage) return;
         utter = null;
@@ -12351,18 +12388,6 @@ border-radius: 50%;
     event.preventDefault();
     moveSlice(event.key === 'ArrowLeft' ? -1 : 1);
   });
-
-  function extractImportedHtmlText(markup) {
-    // Template é inerte. Nada do HTML importado é montado na página.
-    const template = document.createElement('template');
-    template.innerHTML = markup;
-    template.content.querySelectorAll(
-      'head,title,link,meta,script,style,noscript,template,iframe,object,embed,svg,canvas,pre,code,[hidden],[aria-hidden="true"]'
-    ).forEach(node => node.remove());
-    template.content.querySelectorAll('br').forEach(node => node.replaceWith('\n'));
-    template.content.querySelectorAll('p,h1,h2,h3,h4,h5,h6,li,article,section,blockquote,tr,div').forEach(node => node.append('\n\n'));
-    return (template.content.textContent || '').replace(/\n\s*\n(?:\s*\n)+/g, '\n\n').trim();
-  }
 
   // ====== TTS ======
   async function onListenMain(){
@@ -12446,6 +12471,7 @@ border-radius: 50%;
       utter = activeUtter;
       const v = voices.find(x=>x.name===voiceSelect.value) || voices[0]; if(v) utter.voice = v;
       utter.rate = parseFloat(rateRange.value)||1; utter.pitch = parseFloat(document.getElementById('pitchRange')?.value ?? settings.pitch ?? 1);
+      window.NebulaVoiceCfg?.apply(utter);
 
       utter.onboundary = (e)=>{
         if (run !== speechGeneration || utter !== activeUtter) return;
@@ -13881,6 +13907,7 @@ border-radius: 50%;
     applyArchToPlayback(current, { persist: false });
 
     els.archSelect.addEventListener('change', () => {
+      if (window.NebulaVoiceCfg?.setArch(els.archSelect.value)) return;
       const arch = ARCHETYPES.find(a => String(a.id) === String(els.archSelect.value));
       if (arch) {
         applyArchToPlayback(arch, { persist: false });
@@ -14708,21 +14735,6 @@ html:is([data-theme="day"],[data-theme="light"]) #nebulaSliceDialog .ns-monada-b
   // -------------------------------------------------
   // 0) Botão de toggle (usa #icon-code se existir)
   // -------------------------------------------------
-  const codeBtn = document.getElementById('icon-code');
-  const hasCodeBtn = !!codeBtn;
-
-  // Fallback: mini quadradinho no canto (pode remover se não quiser)
-  let fallbackBtn = null;
-  if (!hasCodeBtn) {
-    fallbackBtn = document.createElement('button');
-    fallbackBtn.type = 'button';
-    fallbackBtn.id = 'kdxDevToggleFallback';
-    fallbackBtn.textContent = '</>';
-    fallbackBtn.title = 'Painel DEV';
-    fallbackBtn.setAttribute('aria-label', 'Abrir painel DEV');
-    document.body.appendChild(fallbackBtn);
-  }
-
   // -------------------------------------------------
   // 1) CSS do painel (integra com tokens existentes)
   // -------------------------------------------------
@@ -15105,7 +15117,7 @@ html:is([data-theme="day"],[data-theme="light"]) #nebulaSliceDialog .ns-monada-b
   panel.innerHTML = `
     <div id="kdxDevHeader">
       <div>KDX Panel · v4.0</div>
-      <span id="kdxDevClose">fechar</span>
+      <button type="button" id="kdxDevClose">Fechar</button>
     </div>
 
     <div id="kdxDevTabs">
@@ -15161,7 +15173,7 @@ html:is([data-theme="day"],[data-theme="light"]) #nebulaSliceDialog .ns-monada-b
         <option value="error">Erro</option>
         <option value="system">Sistema</option>
       </select>
-      <div id="kdxDevLog"></div>
+      <p id="kdxLiveVoice" role="status"></p><div id="kdxDevLog" aria-label="Logs do DEV" tabindex="0"></div>
     </div>
 
     <!-- UPLOAD (PATCHED) -->
@@ -15236,16 +15248,29 @@ html:is([data-theme="day"],[data-theme="light"]) #nebulaSliceDialog .ns-monada-b
   // 3) Toggle / Tabs
   // -------------------------------------------------
   const closeBtn = document.getElementById('kdxDevClose');
-  function togglePanel(){
-    panel.classList.toggle('open');
-  }
-  if (codeBtn) {
-    codeBtn.addEventListener('click', togglePanel);
-  }
-  if (fallbackBtn){
-    fallbackBtn.addEventListener('click', togglePanel);
-  }
-  closeBtn.addEventListener('click', ()=> panel.classList.remove('open'));
+  const slice = document.getElementById('nebulaSliceDialog');
+  const opener = () => {
+    const container = slice.open ? slice : document.body;
+    if (panel.parentElement !== container) container.appendChild(panel);
+    panel.classList.add('open');
+    logFilter.value = 'all';
+    panel.querySelector('[data-tab="log"]').click();
+    updateDash();
+    renderLogs();
+    closeBtn.focus({ preventScroll: true });
+  };
+  const close = () => {
+    panel.classList.remove('open');
+    if (panel.parentElement !== document.body) document.body.appendChild(panel);
+  };
+  window.NebulaDevPanel = { openLogs: opener };
+  closeBtn.addEventListener('click', close);
+  slice.addEventListener('close', close);
+  slice.addEventListener('cancel', event => {
+    if (!panel.classList.contains('open')) return;
+    event.preventDefault();
+    close();
+  });
 
   document.querySelectorAll('.kdxDevTab').forEach(tab=>{
     tab.addEventListener('click', ()=>{
@@ -15293,7 +15318,14 @@ html:is([data-theme="day"],[data-theme="light"]) #nebulaSliceDialog .ns-monada-b
     try{
       arch = document.body.dataset.arch || localStorage.getItem('ARCHETYPE_ACTIVE') || '—';
     }catch(e){}
-    dashArch.textContent = 'Arquétipo: ' + arch;
+    const live = window.NebulaVoiceCfg?.status();
+    dashArch.textContent = 'Arquétipo: ' + (live?.arch || arch);
+    const status = document.getElementById('kdxLiveVoice');
+    if (live) {
+      const cfg = live.cfgVoice ? ' (cfg: ' + live.cfgVoice + ')' : '';
+      const last = live.lastSpoken ? ' · Última fala: ' + live.lastSpoken.arch + ' / ' + live.lastSpoken.voice : '';
+      status.textContent = 'Arquétipo: ' + live.arch + ' · Voz: ' + live.voice + cfg + last;
+    }
 
     const blocks = document.querySelectorAll('.response-block');
     const userBlocks = document.querySelectorAll('.response-block.user-pulse');
@@ -15304,7 +15336,7 @@ html:is([data-theme="day"],[data-theme="light"]) #nebulaSliceDialog .ns-monada-b
     try{
       vKey = localStorage.getItem('infodoseVoiceCurrentKey') || 'default';
     }catch(e){}
-    dashVoice.textContent = vKey;
+    dashVoice.textContent = live?.voice || vKey;
 
     const iaLabel = document.getElementById('iaStatus');
     if (window.KBLX_BOOT?.id) dashIa.title = 'ID do boot: ' + window.KBLX_BOOT.id;
@@ -15319,6 +15351,8 @@ html:is([data-theme="day"],[data-theme="light"]) #nebulaSliceDialog .ns-monada-b
       const current = document.documentElement.dataset.theme || 'night';
       const idx = cycle.indexOf(current);
       const next = cycle[(idx+1+cycle.length)%cycle.length];
+      const themeDot = document.getElementById('nsThemeDot');
+      if (themeDot) { themeDot.click(); updateDash(); return; }
       document.documentElement.dataset.theme = next;
       try{
         localStorage.setItem('infodoseTheme', next);
@@ -17157,5 +17191,255 @@ body:has(#nebulaSliceDialog[open]) #nebulaDeck { visibility: hidden; }
 #nebulaSliceDialog .ns-head { min-inline-size: 0; max-inline-size: 100%; }
 #nebulaSliceDialog .ns-head > div:first-child { overflow: hidden; }
 </style>
+<style data-devimport="nebula-controls.css">
+/* Preserva a safe area real, sem o recuo extra de 12px no rodapé. */
+#playerDock:not(.inline-docked) {
+  bottom: 0;
+  padding-block-end: max(4px, env(safe-area-inset-bottom, 0px));
+}
+#nebulaDevOrb {
+  inline-size: 39px;
+  block-size: 39px;
+  flex: 0 0 auto;
+  padding: 0;
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+  cursor: pointer;
+}
+:is(#nsMode, #ppBtn, #nsPlay, #nebulaDeckFull) {
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+}
+#nebulaSliceDialog[open][data-dev-full] {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  inline-size: 100%;
+  block-size: 100dvh;
+  max-inline-size: none;
+  max-block-size: none;
+  border: 0;
+  border-radius: 0;
+}
+#nebulaSliceDialog[open][data-dev-full] #nsStage {
+  min-block-size: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.nebula-view-height {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  margin-block: .5rem;
+}
+#nebulaDeck #nebulaDeckBody { max-block-size: 100dvh; }
+#nebulaDeck[data-height-200] #nebulaDeckBody {
+  max-block-size: 200dvh;
+  overflow-y: auto;
+}
+#kdxDevPanel #kdxDevLog {
+  max-block-size: none;
+  min-block-size: 10rem;
+  overflow-y: auto;
+}
+#kdxDevPanel #kdxDevSection-log { min-block-size: 0; }
+#kdxDevPanel #kdxLiveVoice { overflow-wrap: anywhere; }
+#kdxDevPanel:not(.open) { visibility: hidden; }
+#kdxDevPanel #kdxDevSection-dash:not(.active) { display: none; }
+#kdxDevPanel { box-sizing: border-box; z-index: 2100; }
+
+</style>
+<script data-devimport="dev-controls.js">
+/* Gestos intencionais: segurar não dispara o clique curto na soltura. */
+(() => {
+  function hold(button, action, shortClick = true) {
+    if (!button) return;
+    let timer, start, fired = false;
+    const stop = () => { clearTimeout(timer); start = null; };
+    button.addEventListener('pointerdown', event => {
+      if (event.button !== 0 || !event.isPrimary) return;
+      stop();
+      fired = false;
+      start = [event.clientX, event.clientY];
+      timer = setTimeout(() => { fired = true; action(); }, 550);
+    });
+    button.addEventListener('pointermove', event => {
+      if (start && Math.hypot(event.clientX - start[0], event.clientY - start[1]) > 12) stop();
+    });
+    for (const type of ['pointerup', 'pointercancel', 'pointerleave', 'lostpointercapture']) {
+      button.addEventListener(type, stop);
+    }
+    button.addEventListener('contextmenu', event => event.preventDefault());
+    button.addEventListener('click', event => {
+      // Clique de teclado/tecnologia assistiva também abre um controle somente-long-press.
+      if (!shortClick && event.detail === 0 && !fired) action();
+      if (!shortClick || fired) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+      fired = false;
+    }, true);
+  }
+  window.KOBHoldControl = hold;
+})();
+
+</script>
+<script data-devimport="nebula-controls.js">
+(() => {
+  const byId = id => document.getElementById(id);
+  const dialog = byId('nebulaSliceDialog');
+  const deck = byId('nebulaDeck');
+  const host = (() => {
+    let frame = window;
+    while (frame !== frame.parent) {
+      try {
+        frame = frame.parent;
+        if (frame.location.origin !== location.origin) break;
+        if (frame.KOBArchRuntime) return frame;
+      } catch (_) { break; }
+    }
+    return null;
+  })();
+
+  function cfg() {
+    if (!host) return null;
+    if (host.IFSWVoiceCfg) return host.IFSWVoiceCfg.snapshot();
+    const active = host.KOBArchRuntime.config();
+    const config = host.KOBProfile?.voiceConfig(active) || active;
+    const voice = host.KOBArchRuntime.pickVoice(config);
+    return {
+      arch: active.id, name: active.name, cfgVoice: config.voice || config.nome,
+      lang: config.speechLang || config.lang, rate: active.rate, pitch: active.pitch,
+      voiceName: voice?.name, voiceURI: voice?.voiceURI
+    };
+  }
+  let lastSpoken;
+  window.NebulaVoiceCfg = {
+    apply(utterance) {
+      const data = cfg();
+      if (data) {
+        const voices = speechSynthesis.getVoices();
+        const voice = voices.find(v => data.voiceURI && v.voiceURI === data.voiceURI)
+          || voices.find(v => data.voiceName && v.name === data.voiceName);
+        if (voice) utterance.voice = voice;
+        else utterance.voice = null;
+        if (data.lang) utterance.lang = data.lang;
+        if (Number.isFinite(data.rate)) utterance.rate = data.rate;
+        if (Number.isFinite(data.pitch)) utterance.pitch = Math.max(0, Math.min(2, data.pitch));
+      }
+      lastSpoken = {
+        arch: data?.name || data?.arch || document.body.dataset.arch || byId('archSelect')?.value,
+        voice: utterance.voice?.name || 'Padrão do navegador'
+      };
+    },
+    status() {
+      const data = cfg();
+      const voice = data
+        ? data.voiceName || 'Padrão do navegador'
+        : byId('voiceSelect')?.selectedOptions[0]?.textContent.trim() || 'Padrão do navegador';
+      return {
+        arch: data?.name || data?.arch || document.body.dataset.arch || byId('archSelect')?.value || '—',
+        voice, cfgVoice: data?.cfgVoice, lastSpoken
+      };
+    },
+    setArch(id) {
+      if (!host) return false;
+      if (host.IFSWVoiceCfg) return host.IFSWVoiceCfg.setArch(id);
+      return Boolean(host.KOBProfile?.setArch(id));
+    }
+  };
+
+  const orb = document.querySelector('.wrap > .header > .orb');
+  const trigger = document.createElement('button');
+  trigger.type = 'button';
+  trigger.id = 'nebulaDevOrb';
+  trigger.className = orb?.className || 'orb';
+  trigger.title = 'Segure para abrir o DEV';
+  trigger.setAttribute('aria-label', 'Segure para abrir os logs do DEV');
+  trigger.dataset.ttsIgnore = '';
+  if (orb) orb.replaceWith(trigger);
+  else document.querySelector('.wrap > .header')?.prepend(trigger);
+
+  function openLogs() { window.NebulaDevPanel?.openLogs(); }
+  KOBHoldControl(trigger, openLogs, false);
+  for (const id of ['ppBtn', 'nsPlay']) {
+    const play = byId(id);
+    play.setAttribute('aria-description', 'Toque para ouvir ou pausar; segure para abrir os logs do DEV.');
+    play.title = 'Tocar / pausar · segure para os logs';
+    KOBHoldControl(play, openLogs);
+  }
+  const pill = byId('nsMode');
+  pill.title = 'Toque: Kards / normal · segure: Slide em tela cheia';
+  pill.setAttribute('aria-description', pill.title);
+  KOBHoldControl(pill, () => {
+    dialog.toggleAttribute('data-dev-full');
+    byId('nsStage').focus({preventScroll: true});
+  });
+  const full = byId('nebulaDeckFull');
+  KOBHoldControl(full, () => {
+    full.onclick?.();
+    dialog.setAttribute('data-dev-full', '');
+  });
+  dialog.addEventListener('close', () => dialog.removeAttribute('data-dev-full'));
+
+  const size = byId('nebulaViewHeight');
+  size.addEventListener('click', () => {
+    const expanded = deck.toggleAttribute('data-height-200');
+    size.textContent = expanded ? '200 vh' : '100 vh';
+    size.setAttribute('aria-pressed', String(expanded));
+  });
+})();
+
+</script>
+<style>[data-ns-global-speaking] { outline: 2px solid var(--ns-accent); outline-offset: 2px; border-radius: 8px; }</style>
+<script>
+/* Dentro da janela, o iFSw é o dono da fila. Fora dela, funciona local. */
+(() => {
+  let marker, observer;
+  function clear() {
+    marker?.removeAttribute('data-ns-global-speaking');
+    marker = null;
+    observer?.disconnect();
+    observer = null;
+  }
+  const dialog = document.getElementById('nebulaSliceDialog');
+  dialog.addEventListener('close', clear);
+  addEventListener('pagehide', clear, {once: true});
+  function read(blocks, nodes, index, stopLocal) {
+    if (parent === window) return false;
+    let bridge;
+    try { bridge = parent.IFSWNebulaReader; } catch (_) {}
+    if (bridge) {
+      let sessionFrame;
+      try { sessionFrame = frameElement?.matches('.session-window iframe.win-frame'); } catch (_) {}
+      if (!sessionFrame) return false;
+      if (!bridge.available()) return true;
+      stopLocal();
+      clear();
+      if (!bridge.request(window, blocks, index)) return true;
+      const state = parent.KOBLLUX.state;
+      const status = parent.document.getElementById('tts-status');
+      const play = parent.document.getElementById('btn-play');
+      function mark() {
+        marker?.removeAttribute('data-ns-global-speaking');
+        marker = null;
+        if (!state.reading || state.blocks !== blocks) return clear();
+        marker = nodes[state.currentBlockIdx];
+        marker?.setAttribute('data-ns-global-speaking', '');
+      }
+      observer = new MutationObserver(mark);
+      for (const el of [status, play]) if (el) observer.observe(el, {subtree: true, childList: true, characterData: true});
+      mark();
+      return true;
+    }
+    if (document.documentElement.dataset.nebulaGlobalReader !== 'blob') return false;
+    stopLocal();
+    document.dispatchEvent(new CustomEvent('nebula:global-read', {detail: {blocks, nodes, index}}));
+    return true;
+  }
+  window.NebulaGlobalReader = {read};
+})();
+
+</script>
 </body></html>
 
