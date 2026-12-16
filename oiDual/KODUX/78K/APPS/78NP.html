@@ -10134,6 +10134,7 @@ border-radius: 50%;
       <h2 id="nsTitle">Leitura em tela cheia</h2>
     </div>
     <button type="button" id="nsMode" aria-pressed="true" title="Alternar modo Kards" aria-label="Modo Kards"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none"><rect x="7" y="3" width="10" height="18" rx="5" stroke="currentColor" stroke-width="1.6"/><path d="M7.5 12h9v4.5a4.5 4.5 0 1 1-9 0z" fill="currentColor" opacity=".62"/><path d="M10 8v1" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"/></svg></button>
+    <button type="button" data-nebula-soneto-button data-tts-ignore title="Tocar trilha Soneto do texto" aria-label="Tocar trilha Soneto do texto" aria-pressed="false">♪</button>
     <button type="button" id="nsDensity" title="Alternar leitura compacta e imersiva" aria-label="Leitura compacta" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h11"/></svg></button>
     <button type="button" id="nsThemeDot" title="Alternar tema" aria-label="Alternar tema"></button>
     <button type="button" id="nsClose" title="Fechar leitura em tela cheia" aria-label="Fechar leitura em tela cheia" ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
@@ -10156,7 +10157,6 @@ border-radius: 50%;
     <input type="range" id="nsProgress" min="1" max="1" step="1" value="1" aria-label="Ir para bloco" aria-valuetext="Sem blocos" disabled>
     <button type="button" id="nsPrev" title="Trecho anterior" aria-label="Trecho anterior" ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14m12-14-10 7 10 7z"/></svg></button>
     <button type="button" id="nsPlay" title="Ouvir" aria-label="Ouvir" data-playing="false"><svg data-slice-icon="play" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 11 7-11 7z"/></svg><svg data-slice-icon="pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5v14m6-14v14"/></svg></button>
-    <button type="button" data-nebula-soneto-button data-tts-ignore title="Tocar trilha Soneto do texto" aria-label="Tocar trilha Soneto do texto" aria-pressed="false">♪</button>
     <button type="button" id="nsNext" title="Próximo trecho" aria-label="Próximo trecho" ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14M6 5l10 7-10 7z"/></svg></button>
     <button type="button" id="nsOriginal" title="Ver PDF original" aria-label="Ver PDF original" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 13h6m-6 4h6"/></svg></button>
   </nav>
@@ -10217,8 +10217,7 @@ border-radius: 50%;
 
       <div class="chipi nq-actions" role="group" aria-label="Ações rápidas do player">
         <button type="button" id="bmBtn" title="Marcar este trecho" aria-label="Marcar este trecho" ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.7 5.6 6.3.9-4.5 4.4 1 6.1-5.5-2.9-5.5 2.9 1-6.1-4.5-4.4 6.3-.9z"/></svg></button>
-        <button type="button" data-nebula-soneto-button data-tts-ignore title="Tocar trilha Soneto do texto" aria-label="Tocar trilha Soneto do texto" aria-pressed="false">♪</button>
-          <button type="button" id="playerPasteBtn" title="Colar texto" aria-label="Colar texto" aria-controls="quickPastePanel" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="3" width="8" height="5" rx="2"/><path d="M8 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M8 14h8"/></svg></button>
+        <button type="button" id="playerPasteBtn" title="Colar texto" aria-label="Colar texto" aria-controls="quickPastePanel" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="3" width="8" height="5" rx="2"/><path d="M8 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M8 14h8"/></svg></button>
         <span class="nq-sr" id="nqPlayerStatus" role="status"></span>
         
         <!-- Quick Paste Panel -->
@@ -10728,7 +10727,7 @@ border-radius: 50%;
     
     timeCur.textContent = Math.round(pct) + '%';
     const bar = document.getElementById('bar-'+current.id); if(bar) bar.style.width = pct + '%';
-    progressMap[current.id] = pct; localStorage.setItem('di_nebula_progress', JSON.stringify(progressMap));
+    progressMap[current.id] = pct; saveReadingProgress('di_nebula_progress');
     
     if (current.playing) {
       speakCurrent();
@@ -10955,7 +10954,7 @@ border-radius: 50%;
   async function openVaultDocument(doc) {
     if (!vaultFormat(doc.name)) return;
     const text = doc.text;
-    if (!text.trim()) { alert('Esse documento não tem texto legível no Livro.'); return; }
+    if (typeof text !== 'string' || !text.trim()) { vaultStatus.textContent = 'Esse documento não tem texto legível no Livro.'; return; }
     const paragraphs = window.NebulaVisualSlice.paragraphs(text);
     if (!paragraphs.length) paragraphs.push({text, page: 1});
     // O leitor precisa de um registro, mas ele fica em memória, fora das duas bibliotecas.
@@ -11039,7 +11038,10 @@ border-radius: 50%;
       const read = vaultButton('Ler', async () => {
         read.disabled = true;
         try { await openVaultDocument(doc); }
-        catch { alert('Não foi possível abrir esse documento no leitor.'); }
+        catch (error) {
+          console.warn('[Nébula · Abrir documento do Vault]', error?.name || 'Erro', error?.message || '');
+          vaultStatus.textContent = 'Não deu para abrir este doc. Tente Ler novamente ou use Baixar.';
+        }
         finally { read.disabled = false; }
       });
       const copy = vaultButton('Copiar', async () => {
@@ -11271,8 +11273,6 @@ border-radius: 50%;
     }
     current.id = rec.id; current.name = rec.name;
     nowPlaying.textContent = rec.name;
-    const ab = await rec.blob.arrayBuffer();
-    current.pdfData = new Uint8Array(ab);
     if(rec.type==='md' && rec._paras){
       current.pdfDoc = null; current.pdfData = null; current.pages = 1;
       if(parseText){
@@ -11285,6 +11285,8 @@ border-radius: 50%;
       rememberDocument(rec);
       return;
     }
+    const ab = await rec.blob.arrayBuffer();
+    current.pdfData = new Uint8Array(ab);
     current.pdfDoc = await (await library('pdf')).getDocument({data: current.pdfData}).promise;
     current.pages = current.pdfDoc.numPages;
     if(parseText){
@@ -12519,6 +12521,17 @@ border-radius: 50%;
     else{ fillTrail(ovTrailCtx, ovTrail.width, ovTrail.height); }
   }
 
+  let warnedReadingProgress = false;
+  function saveReadingProgress(key) {
+    try {
+      localStorage.setItem(key, JSON.stringify(progressMap));
+      warnedReadingProgress = false;
+    } catch (error) {
+      if (!warnedReadingProgress) console.warn('[Nébula] Progresso mantido só nesta janela:', error.name);
+      warnedReadingProgress = true;
+    }
+  }
+
   function updateProgressBars(finished){
     if (musicDoc && musicDoc !== current.id && window.NebulaSoneto?.isPlaying()) {
       sonetoState(true, 'Soneto · ' + musicScore.title + ' · toque em ♪ para trocar');
@@ -12532,7 +12545,7 @@ border-radius: 50%;
     timeCur.textContent = Math.round(pct) + '%';
     
     const bar = document.getElementById('bar-'+current.id); if(bar) bar.style.width = pct + '%';
-    progressMap[current.id] = pct; localStorage.setItem('di_nebula_progress', JSON.stringify(progressMap));
+    progressMap[current.id] = pct; saveReadingProgress('di_nebula_progress');
   }
 
   // ====== Skeleton ======
@@ -17137,6 +17150,12 @@ addEventListener('pagehide', stop);
 #nebulaSliceDialog [data-score-stop] { min-height: 34px; min-width: 34px; padding: 0 6px; }
 body:has(#nebulaSliceDialog[open]) #nebulaDeck { visibility: hidden; }
 #nebulaDeckRange { display:block; inline-size:100%; margin: 7px 0; accent-color:var(--ns-accent); }
+</style>
+<style data-nebula-slice-header-width>
+/* Mantém os botões acessíveis quando o título é maior que a tela. */
+#nebulaSliceDialog[open] { grid-template-columns: minmax(0, 1fr); }
+#nebulaSliceDialog .ns-head { min-inline-size: 0; max-inline-size: 100%; }
+#nebulaSliceDialog .ns-head > div:first-child { overflow: hidden; }
 </style>
 </body></html>
 
