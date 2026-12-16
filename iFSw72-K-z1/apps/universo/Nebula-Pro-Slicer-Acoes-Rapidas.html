@@ -33,6 +33,15 @@
   const system = () => {
     if (!parentSynced) root.dataset.theme = mq.matches ? 'night' : 'day';
   };
+
+  // Detecta um iFSw de mesma origem antes da primeira pintura.
+  try {
+    if (parent !== window && (parent.IFSWCore || parent.document.querySelector('#stackWrap #appFrame, #stackWrap ~ #appFrame, #stackWrap') && parent.document.querySelector('#symbolBar'))) {
+      root.dataset.nebulaHost = 'ifsw';
+      const value = normalize(parent.document.documentElement.dataset.theme || parent.document.body.dataset.mode);
+      if (value) { parentSynced = true; root.dataset.theme = value; }
+    }
+  } catch (_) { /* A mensagem autorizada abaixo cobre a outra origem. */ }
   system();
   mq.addEventListener?.('change', system);
   const observe = new MutationObserver(() => {
@@ -45,6 +54,7 @@
     const theme = normalize(event.data.theme);
     if (!theme) return;
     parentSynced = true;
+    root.dataset.nebulaHost = 'ifsw';
     root.dataset.theme = theme;
   });
 })();
@@ -10431,7 +10441,7 @@ border-radius: 50%;
 }
 </style>
 </head><body>
-<dialog id="nebulaSliceDialog" data-read-density="immersive" aria-labelledby="nsTitle">
+<dialog id="nebulaSliceDialog" data-read-density="clean" aria-labelledby="nsTitle">
   <header class="ns-head">
     <div>
       <span class="ns-count" id="nsCount">NÉBULA · SLICE</span>
@@ -11981,20 +11991,83 @@ border-radius: 50%;
   let sliceViewIndex = -1;
   let monadaMode = true;
   const density = document.getElementById('nsDensity');
+  const layouts = [
+    ['compact', 'Compacto'],
+    ['clean', 'Safe Clean'],
+    ['immersive', 'Máximo']
+  ];
+  const readAnchorSelector = 'p, li, h3, h4, h5, h6, blockquote, .tb-pair, .callout, pre';
+
+  function readAnchors() {
+    return [...sliceUi.Copy.querySelectorAll(readAnchorSelector)].filter(node =>
+      !node.matches('.ns-narrative-title') && !node.querySelector(readAnchorSelector));
+  }
+
+  function captureReadingPosition() {
+    const stage = sliceUi.Stage;
+    const viewport = stage.getBoundingClientRect();
+    const candidates = readAnchors();
+    const index = candidates.findIndex(node => node.getBoundingClientRect().bottom > viewport.top + 6);
+    const node = candidates[index];
+    const box = node?.getBoundingClientRect();
+    const height = Math.max(1, stage.scrollHeight - stage.clientHeight);
+    return {
+      page: sliceViewIndex,
+      ratio: stage.scrollTop / height,
+      index,
+      node,
+      text: spokenKey(node?.textContent).slice(0, 120),
+      offset: box ? box.top - viewport.top : 0,
+      boxHeight: box?.height || 1
+    };
+  }
+
+  function restoreReadingPosition(position) {
+    if (!position || sliceViewIndex !== position.page) return;
+    const stage = sliceUi.Stage;
+    if (position.ratio === 0) { stage.scrollTop = 0; return; }
+    const candidates = readAnchors();
+    const matches = position.text ? candidates.map((node, index) => ({
+      node, index, text: spokenKey(node.textContent)
+    })).filter(item => item.text.startsWith(position.text) ||
+      (item.text.length >= 12 && position.text.startsWith(item.text))) : [];
+    matches.sort((a, b) => Math.abs(a.index - position.index) - Math.abs(b.index - position.index));
+    const anchor = position.node?.isConnected ? position.node : matches[0]?.node;
+    if (anchor) {
+      const box = anchor.getBoundingClientRect();
+      const offset = position.offset < 0
+        ? Math.max(-box.height + 1, position.offset / position.boxHeight * box.height)
+        : position.offset;
+      stage.scrollTop += box.top - stage.getBoundingClientRect().top - offset;
+    } else {
+      stage.scrollTop = position.ratio * (stage.scrollHeight - stage.clientHeight);
+    }
+  }
+
+  function setReadingDensity(index) {
+    const [value, name] = layouts[index];
+    sliceDialog.dataset.readDensity = value;
+    density.setAttribute('aria-label', 'Tamanho: ' + name + '. Toque para alternar.');
+    density.title = 'Tamanho: ' + name;
+    density.dataset.level = String(index + 1);
+  }
+
+  setReadingDensity(1);
   density.addEventListener('click', () => {
-    const compact = sliceDialog.dataset.readDensity !== 'compact';
-    sliceDialog.dataset.readDensity = compact ? 'compact' : 'immersive';
-    density.setAttribute('aria-pressed', String(compact));
-    displayedSlices = null;
-    paintSlice();
-  });
-  sliceUi.Mode.addEventListener('click', () => {
-    monadaMode = !monadaMode;
-    sliceUi.Mode.setAttribute('aria-pressed', String(monadaMode));
-    displayedSlices = null;
-    paintSlice();
+    const position = captureReadingPosition();
+    const current = layouts.findIndex(([value]) => value === sliceDialog.dataset.readDensity);
+    setReadingDensity((current + 1) % layouts.length);
+    restoreReadingPosition(position);
   });
 
+  sliceUi.Mode.addEventListener('click', () => {
+    const position = captureReadingPosition();
+    monadaMode = !monadaMode;
+    sliceUi.Mode.setAttribute('aria-pressed', String(monadaMode));
+    sliceUi.Mode.setAttribute('aria-label', monadaMode ? 'Visual: em pilha (Kards)' : 'Visual: sem pilha');
+    displayedSlices = null;
+    paintSlice(position);
+  });
 
 
   function ensureSpeechChunks() {
@@ -12052,7 +12125,7 @@ border-radius: 50%;
   }
 
   const spokenKey = value => normalize(String(value || '')).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-  function markNarratingBlock(chunk, page) {
+  function markNarratingBlock(chunk, page, follow = true) {
     if ((!current.playing && !speechPaused) || !chunk || selectedPassage) { clearSliceOutline(); return; }
     const query = spokenKey(chunk);
     if (!query) { clearSliceOutline(); return; }
@@ -12083,7 +12156,7 @@ border-radius: 50%;
     block.dataset.nsNarrating = 'true';
     const viewport = sliceUi.Stage.getBoundingClientRect();
     const box = block.getBoundingClientRect();
-    if (box.top < viewport.top || box.bottom > viewport.bottom) {
+    if (follow && (box.top < viewport.top || box.bottom > viewport.bottom)) {
       sliceUi.Stage.scrollTop += box.top - viewport.top - 14;
     }
   }
@@ -12181,7 +12254,7 @@ border-radius: 50%;
     }
   }
 
-  function paintSlice() {
+  function paintSlice(readingPosition = null) {
     if (!sliceDialog.open) return;
     ensureSpeechChunks();
     sliceUi.Title.textContent = current.name || 'Leitura em tela cheia';
@@ -12222,10 +12295,10 @@ border-radius: 50%;
     if (!monadaMode) renderNarrativeHeading(page, sliceUi.Copy);
     paintBracketLabels(sliceUi.Copy);
     fitListMarkers(sliceUi.Copy);
-    sliceUi.Stage.scrollTop = 0;
+    if (!readingPosition) sliceUi.Stage.scrollTop = 0;
     sliceUi.Copy.classList.remove('ns-in');
     void sliceUi.Copy.offsetWidth;
-    sliceUi.Copy.classList.add('ns-in');
+    if (!readingPosition) sliceUi.Copy.classList.add('ns-in');
     const blocks = sliceUi.Copy.querySelectorAll('p,h1,h2,h3,h4,h5,h6,li,blockquote,.callout,.tb-pair');
     if (!blocks.length && !sliceUi.Copy.classList.contains('ns-book')) sliceUi.Copy.tabIndex = 0;
     else sliceUi.Copy.removeAttribute('tabindex');
@@ -12234,7 +12307,8 @@ border-radius: 50%;
       block.tabIndex = 0;
       block.setAttribute('aria-description', 'Pressione Enter para ouvir só este trecho.');
     }
-    markNarratingBlock(narrated?.spoken, page);
+    markNarratingBlock(narrated?.spoken, page, !readingPosition);
+    restoreReadingPosition(readingPosition);
 
   }
 
@@ -12249,6 +12323,7 @@ border-radius: 50%;
       if (!sliceDialog.open) {
         monadaMode = true;
         sliceUi.Mode.setAttribute('aria-pressed', 'true');
+        sliceUi.Mode.setAttribute('aria-label', 'Visual: em pilha (Kards)');
         displayedSlices = null;
         document.getElementById('nsAudioNotice').textContent = '';
         sliceDialog.showModal();
@@ -13015,24 +13090,680 @@ border-radius: 50%;
 <script data-k-id="JSI_28">
 (function(){
   const fallbackArchetypes = [
-    {
-      id: 'kobllux',
-      name: 'KOBLLUX',
-      tone: 'Núcleo do sistema, oracular',
-      modulation: 'Grave-médio, presença de comando, ritmo estável.',
-      voice: 'Luciana',
-      lang: 'pt-BR',
-      rate: 0.98,
-      pitch: 0.48,
-      color: '#22D3EE',
-      theme: {
-        primary: '#22D3EE',
-        secondary: '#7dd3fc',
-        bgSoft: 'radial-gradient(circle at 30% 20%, rgba(34,211,238,.08), transparent)',
-        glow: '0 0 18px rgba(34,211,238,.55)'
-      }
+  {
+    "id": "kobllux",
+    "name": "KOBLLUX",
+    "voice": "Luciana",
+    "lang": "pt-BR",
+    "rate": 0.98,
+    "pitch": 0.48,
+    "aliases": [],
+    "theme": {
+      "primary": "#22D3EE",
+      "secondary": "#7dd3fc"
     }
-  ];
+  },
+  {
+    "id": "k_dion",
+    "name": "a€K_Dion",
+    "voice": "Daniel",
+    "lang": "en-US",
+    "rate": 0.78,
+    "pitch": 1.18,
+    "aliases": [],
+    "theme": {
+      "primary": "#60A5FA",
+      "secondary": "#93C5FD"
+    }
+  },
+  {
+    "id": "kael_domnnus",
+    "name": "a€Kael DommnuS",
+    "voice": "Xander",
+    "lang": "nl-NL",
+    "rate": 0.78,
+    "pitch": 0.22,
+    "aliases": [],
+    "theme": {
+      "primary": "#F472B6",
+      "secondary": "#F9A8D4"
+    }
+  },
+  {
+    "id": "nephesh_elyon",
+    "name": "a€Nephesh Elyon",
+    "voice": "Montse",
+    "lang": "ca-ES",
+    "rate": 0.63,
+    "pitch": 0.69,
+    "aliases": [],
+    "theme": {
+      "primary": "#C4B5FD",
+      "secondary": "#DDD6FE"
+    }
+  },
+  {
+    "id": "velor",
+    "name": "VELOR",
+    "voice": "Eddy",
+    "lang": "en-US",
+    "rate": 1.04,
+    "pitch": 1.28,
+    "aliases": [],
+    "theme": {
+      "primary": "#A78BFA",
+      "secondary": "#C4B5FD"
+    }
+  },
+  {
+    "id": "elysha",
+    "name": "ELYSHA",
+    "voice": "Melina",
+    "lang": "el-GR",
+    "rate": 1.18,
+    "pitch": 1.44,
+    "aliases": [],
+    "theme": {
+      "primary": "#BAE6FD",
+      "secondary": "#E0F2FE"
+    }
+  },
+  {
+    "id": "sylon",
+    "name": "SYLON",
+    "voice": "Satu",
+    "lang": "fi-FI",
+    "rate": 0.97,
+    "pitch": 0.82,
+    "aliases": [],
+    "theme": {
+      "primary": "#34D399",
+      "secondary": "#6EE7B7"
+    }
+  },
+  {
+    "id": "naira",
+    "name": "NAIRA",
+    "voice": "Paulina",
+    "lang": "es-MX",
+    "rate": 1.01,
+    "pitch": 1.18,
+    "aliases": [],
+    "theme": {
+      "primary": "#FDE68A",
+      "secondary": "#FCD34D"
+    }
+  },
+  {
+    "id": "thenir",
+    "name": "THENIR",
+    "voice": "Sara",
+    "lang": "da-DK",
+    "rate": 1.03,
+    "pitch": 0.06,
+    "aliases": [],
+    "theme": {
+      "primary": "#F9A8D4",
+      "secondary": "#FBCFE8"
+    }
+  },
+  {
+    "id": "eloh",
+    "name": "ELOH",
+    "voice": "Daniel",
+    "lang": "en-GB",
+    "rate": 0.86,
+    "pitch": 1.78,
+    "aliases": [],
+    "theme": {
+      "primary": "#6366F1",
+      "secondary": "#818CF8"
+    }
+  },
+  {
+    "id": "luxar",
+    "name": "LUXAR",
+    "voice": "Sandy",
+    "lang": "en-US",
+    "rate": 1.06,
+    "pitch": 1.42,
+    "aliases": [],
+    "theme": {
+      "primary": "#FEF08A",
+      "secondary": "#FDE047"
+    }
+  },
+  {
+    "id": "syrr",
+    "name": "SYRR",
+    "voice": "Shelley",
+    "lang": "en-US",
+    "rate": 0.94,
+    "pitch": 1.56,
+    "aliases": [],
+    "theme": {
+      "primary": "#D8B4FE",
+      "secondary": "#E9D5FF"
+    }
+  },
+  {
+    "id": "eclypha",
+    "name": "ECLYPHA",
+    "voice": "Karen",
+    "lang": "en-AU",
+    "rate": 1.12,
+    "pitch": 1.68,
+    "aliases": [],
+    "theme": {
+      "primary": "#A5F3FC",
+      "secondary": "#67E8F9"
+    }
+  },
+  {
+    "id": "myriel",
+    "name": "MYRIEL",
+    "voice": "Monica",
+    "lang": "es-ES",
+    "rate": 0.96,
+    "pitch": 1.32,
+    "aliases": [],
+    "theme": {
+      "primary": "#FCA5A5",
+      "secondary": "#FECACA"
+    }
+  },
+  {
+    "id": "kavir",
+    "name": "KAVIR",
+    "voice": "Rishi",
+    "lang": "en-IN",
+    "rate": 1.08,
+    "pitch": 1.62,
+    "aliases": [],
+    "theme": {
+      "primary": "#FB923C",
+      "secondary": "#FDBA74"
+    }
+  },
+  {
+    "id": "lithar",
+    "name": "LITHAR",
+    "voice": "Xander",
+    "lang": "nl-NL",
+    "rate": 0.91,
+    "pitch": 0.54,
+    "aliases": [],
+    "theme": {
+      "primary": "#6EE7B7",
+      "secondary": "#A7F3D0"
+    }
+  },
+  {
+    "id": "novael",
+    "name": "NOVAEL",
+    "voice": "Nora",
+    "lang": "nb-NO",
+    "rate": 1.05,
+    "pitch": 1.22,
+    "aliases": [],
+    "theme": {
+      "primary": "#7DD3FC",
+      "secondary": "#BAE6FD"
+    }
+  },
+  {
+    "id": "aelya",
+    "name": "AELYA",
+    "voice": "Moira",
+    "lang": "en-IE",
+    "rate": 0.98,
+    "pitch": 1.72,
+    "aliases": [],
+    "theme": {
+      "primary": "#E9D5FF",
+      "secondary": "#F3E8FF"
+    }
+  },
+  {
+    "id": "ignyra",
+    "name": "IGNYRA",
+    "voice": "Rocko",
+    "lang": "pt-BR",
+    "rate": 1.14,
+    "pitch": 1.58,
+    "aliases": [],
+    "theme": {
+      "primary": "#F97316",
+      "secondary": "#FED7AA"
+    }
+  },
+  {
+    "id": "lumara",
+    "name": "LUMARA",
+    "voice": "Joana",
+    "lang": "pt-BR",
+    "rate": 0.87,
+    "pitch": 0.52,
+    "aliases": [],
+    "theme": {
+      "primary": "#92400E",
+      "secondary": "#B45309"
+    }
+  },
+  {
+    "id": "luxara",
+    "name": "LUXARA",
+    "voice": "Melina",
+    "lang": "el-GR",
+    "rate": 0.87,
+    "pitch": 0.52,
+    "aliases": [],
+    "theme": {
+      "primary": "#92400E",
+      "secondary": "#B45309"
+    }
+  },
+  {
+    "id": "kaythar",
+    "name": "KAYTHAR",
+    "voice": "Milena",
+    "lang": "ru-RU",
+    "rate": 0.95,
+    "pitch": 0.92,
+    "aliases": [],
+    "theme": {
+      "primary": "#E0F2FE",
+      "secondary": "#BAE6FD"
+    }
+  },
+  {
+    "id": "sylla",
+    "name": "SYLLA",
+    "voice": "Alva",
+    "lang": "sv-SE",
+    "rate": 1.02,
+    "pitch": 1.14,
+    "aliases": [],
+    "theme": {
+      "primary": "#D1FAE5",
+      "secondary": "#A7F3D0"
+    }
+  },
+  {
+    "id": "anamyx",
+    "name": "ANAMYX",
+    "voice": "Anna",
+    "lang": "da-DK",
+    "rate": 1.1,
+    "pitch": 1.82,
+    "aliases": [],
+    "theme": {
+      "primary": "#FEF3C7",
+      "secondary": "#FDE68A"
+    }
+  },
+  {
+    "id": "yamantek",
+    "name": "YAMANTEK",
+    "voice": "Majed",
+    "lang": "ar-001",
+    "rate": 0.92,
+    "pitch": 0.38,
+    "aliases": [],
+    "theme": {
+      "primary": "#FCD34D",
+      "secondary": "#FDE68A"
+    }
+  },
+  {
+    "id": "kodux",
+    "name": "KODUX",
+    "voice": "Rocko",
+    "lang": "pt-BR",
+    "rate": 1,
+    "pitch": 0.07,
+    "aliases": [],
+    "theme": {
+      "primary": "#F97316",
+      "secondary": "#fb923c"
+    }
+  },
+  {
+    "id": "atlas",
+    "name": "ATLAS",
+    "voice": "Daniel",
+    "lang": "en-US",
+    "rate": 1.02,
+    "pitch": 1.39,
+    "aliases": [],
+    "theme": {
+      "primary": "#78e3ff",
+      "secondary": "#b978ff"
+    }
+  },
+  {
+    "id": "nova",
+    "name": "NOVA",
+    "voice": "Luciana",
+    "lang": "pt-BR",
+    "rate": 1.063,
+    "pitch": 1.34,
+    "aliases": [],
+    "theme": {
+      "primary": "#ff6b6b",
+      "secondary": "#ffb347"
+    }
+  },
+  {
+    "id": "vitalis",
+    "name": "VITALIS",
+    "voice": "Rocko",
+    "lang": "pt-BR",
+    "rate": 0.96,
+    "pitch": 1.42,
+    "aliases": [],
+    "theme": {
+      "primary": "#4ecdc4",
+      "secondary": "#45b7d1"
+    }
+  },
+  {
+    "id": "pulse",
+    "name": "PULSE",
+    "voice": "Reed",
+    "lang": "pt-BR",
+    "rate": 1,
+    "pitch": 1.78,
+    "aliases": [],
+    "theme": {
+      "primary": "#a8e6cf",
+      "secondary": "#d4a5a5"
+    }
+  },
+  {
+    "id": "artemis",
+    "name": "ARTEMIS",
+    "voice": "Paulina",
+    "lang": "es-MX",
+    "rate": 1,
+    "pitch": 1.23,
+    "aliases": [],
+    "theme": {
+      "primary": "#ffd93d",
+      "secondary": "#ff9f1c"
+    }
+  },
+  {
+    "id": "serena",
+    "name": "SERENA",
+    "voice": "Joana",
+    "lang": "pt-BR",
+    "rate": 0.92,
+    "pitch": 0.9,
+    "aliases": [],
+    "theme": {
+      "primary": "#b8e1ff",
+      "secondary": "#a0b9ff"
+    }
+  },
+  {
+    "id": "kaos",
+    "name": "KAOS",
+    "voice": "Rocko",
+    "lang": "pt-BR",
+    "rate": 1.28,
+    "pitch": 0.67,
+    "aliases": [],
+    "theme": {
+      "primary": "#ff8066",
+      "secondary": "#b624ff"
+    }
+  },
+  {
+    "id": "genus",
+    "name": "GENUS",
+    "voice": "Reed",
+    "lang": "pt-BR",
+    "rate": 0.98,
+    "pitch": 1.2,
+    "aliases": [],
+    "theme": {
+      "primary": "#95e1d3",
+      "secondary": "#f38181"
+    }
+  },
+  {
+    "id": "lumine",
+    "name": "LUMINE",
+    "voice": "Flo",
+    "lang": "fr-FR",
+    "rate": 1.03,
+    "pitch": 1.87,
+    "aliases": [],
+    "theme": {
+      "primary": "#f9f3b2",
+      "secondary": "#ffe69b"
+    }
+  },
+  {
+    "id": "solus",
+    "name": "SOLUS",
+    "voice": "Satu",
+    "lang": "fi-FI",
+    "rate": 0.9,
+    "pitch": 0.58,
+    "aliases": [],
+    "theme": {
+      "primary": "#ffb347",
+      "secondary": "#ff8c42"
+    }
+  },
+  {
+    "id": "rhea",
+    "name": "RHEA",
+    "voice": "Alice",
+    "lang": "it-IT",
+    "rate": 1.02,
+    "pitch": 1.44,
+    "aliases": [],
+    "theme": {
+      "primary": "#b5eaea",
+      "secondary": "#80b3ff"
+    }
+  },
+  {
+    "id": "aion",
+    "name": "AION",
+    "voice": "Milena",
+    "lang": "ru-RU",
+    "rate": 1.07,
+    "pitch": 1.08,
+    "aliases": [],
+    "theme": {
+      "primary": "#c79aff",
+      "secondary": "#9f7aff"
+    }
+  },
+  {
+    "id": "uno",
+    "name": "UNO",
+    "voice": "Grandma",
+    "lang": "en-US",
+    "rate": 0.9,
+    "pitch": 0.33,
+    "aliases": [],
+    "theme": {
+      "primary": "#f97316",
+      "secondary": "#fb923c"
+    }
+  },
+  {
+    "id": "dual",
+    "name": "DUAL",
+    "voice": "Luciana",
+    "lang": "pt-BR",
+    "rate": 1.02,
+    "pitch": 1.02,
+    "aliases": [],
+    "theme": {
+      "primary": "#06b6d4",
+      "secondary": "#67e8f9"
+    }
+  },
+  {
+    "id": "trinity",
+    "name": "TRINITY",
+    "voice": "Sandy",
+    "lang": "en-US",
+    "rate": 1.04,
+    "pitch": 0.36,
+    "aliases": [],
+    "theme": {
+      "primary": "#ec4899",
+      "secondary": "#f472b6"
+    }
+  },
+  {
+    "id": "infodose",
+    "name": "INFODOSE",
+    "voice": "Luciana",
+    "lang": "pt-BR",
+    "rate": 1.06,
+    "pitch": 0.96,
+    "aliases": [],
+    "theme": {
+      "primary": "#22c55e",
+      "secondary": "#4ade80"
+    }
+  },
+  {
+    "id": "horus",
+    "name": "HORUS",
+    "voice": "Montse",
+    "lang": "ca-ES",
+    "rate": 1.1,
+    "pitch": 0.14,
+    "aliases": [],
+    "theme": {
+      "primary": "#f59e0b",
+      "secondary": "#fbbf24"
+    }
+  },
+  {
+    "id": "blue",
+    "name": "BLUE",
+    "voice": "Monica",
+    "lang": "es-ES",
+    "rate": 0.94,
+    "pitch": 1.69,
+    "aliases": [],
+    "theme": {
+      "primary": "#8fd3ff",
+      "secondary": "#b8e1ff"
+    }
+  },
+  {
+    "id": "bllue",
+    "name": "BLLUE",
+    "voice": "Zuzana",
+    "lang": "cs-CZ",
+    "rate": 0.94,
+    "pitch": 1.69,
+    "aliases": [],
+    "theme": {
+      "primary": "#8fd3ff",
+      "secondary": "#b8e1ff"
+    }
+  },
+  {
+    "id": "minuz",
+    "name": "MINUZ",
+    "voice": "Rishi",
+    "lang": "en-IN",
+    "rate": 0.98,
+    "pitch": 1.78,
+    "aliases": [],
+    "theme": {
+      "primary": "#95e1d3",
+      "secondary": "#67e8f9"
+    }
+  },
+  {
+    "id": "hanah",
+    "name": "HANAH",
+    "voice": "Ioana",
+    "lang": "ro-RO",
+    "rate": 0.98,
+    "pitch": 0.78,
+    "aliases": [],
+    "theme": {
+      "primary": "#f9f3b2",
+      "secondary": "#ffe69b"
+    }
+  },
+  {
+    "id": "kd1",
+    "name": "KD1",
+    "voice": "Satu",
+    "lang": "fi-FI",
+    "rate": 0.89,
+    "pitch": 0.03,
+    "aliases": [],
+    "theme": {
+      "primary": "#9BE7FF",
+      "secondary": "#6A5CFF"
+    }
+  },
+  {
+    "id": "metalux",
+    "name": "METALUX",
+    "voice": "Grandma",
+    "lang": "pt-BR",
+    "rate": 0.8,
+    "pitch": 2.34,
+    "aliases": [],
+    "theme": {
+      "primary": "#c79aff",
+      "secondary": "#f472b6"
+    }
+  },
+  {
+    "id": "KOΦD1",
+    "name": "KOΦD1",
+    "voice": "Satu",
+    "lang": "fi-FI",
+    "rate": 0.93,
+    "pitch": 0.1,
+    "aliases": [
+      "KΦD1",
+      "KΦD°1",
+      "KOΦDX",
+      "KOΦ°D1",
+      "KOΦDo°1"
+    ],
+    "theme": {
+      "primary": "#9BE7FF",
+      "secondary": "#7A8CFF"
+    }
+  },
+  {
+    "id": "christos",
+    "name": "CHRISTOS",
+    "voice": "Sara",
+    "lang": "da-DK",
+    "rate": 1.09,
+    "pitch": 0.03,
+    "aliases": [
+      "cristo",
+      "cristos",
+      "jesus"
+    ],
+    "theme": {
+      "primary": "#FFB84D",
+      "secondary": "#FFD166"
+    }
+  }
+];
   const ARCHETYPES = Array.isArray(window.ARCHETYPES) && window.ARCHETYPES.length ? window.ARCHETYPES : fallbackArchetypes;
   window.ARCHETYPES = ARCHETYPES;
   window.KOBLLUX_VOICES = ARCHETYPES.reduce((acc, a) => {
@@ -13109,7 +13840,16 @@ border-radius: 50%;
     }
     const voiceName = arch.voice || '';
     if (voiceName && els.voiceSelect) {
-      const opt = [...els.voiceSelect.options].find(o => String(o.value).toLowerCase() === String(voiceName).toLowerCase());
+      const wanted = voiceName.toLowerCase();
+      const options = [...els.voiceSelect.options];
+      const prefix = option => option.value.toLowerCase().startsWith(wanted + ' ');
+      const language = String(arch.lang || arch.voiceLang || 'pt-BR').toLowerCase();
+      const devices = window.speechSynthesis?.getVoices() || [];
+      const compatible = devices.find(voice => voice.lang.toLowerCase() === language)
+        || devices.find(voice => voice.lang.toLowerCase().startsWith(language.split('-')[0]));
+      const opt = options.find(option => option.value.toLowerCase() === wanted)
+        || options.find(prefix)
+        || options.find(option => option.value === compatible?.name);
       if (opt) els.voiceSelect.value = opt.value;
     }
     if (typeof arch.rate === 'number' && els.rateRange) {
@@ -13215,6 +13955,11 @@ border-radius: 50%;
       });
     });
     window.addEventListener('KOBLLUX_ARCH_REQUEST_REFRESH', refreshArchStatus);
+    window.speechSynthesis?.addEventListener('voiceschanged', () => queueMicrotask(() => {
+      if (document.body.dataset.voiceArch) return;
+      const arch = ARCHETYPES.find(item => item.id === els.archSelect.value);
+      if (arch) applyArchToPlayback(arch);
+    }));
   };
   const patchUpdateInterface = () => {
     const original = window.updateInterface;
@@ -13690,7 +14435,7 @@ for(const host of q('pre,blockquote,.callout,.equation,.list-card')){if(host.clo
     const value = host?.document.body?.dataset.arch || host?.document.documentElement.dataset.arch;
     if (!value || !/^[\p{L}\d_ .€°-]{1,60}$/u.test(value)) return;
     const id = value.toLowerCase();
-    const registry = host.KOBLLUX?.getArchetypes?.() || host.ARCHETYPES || [];
+    const registry = host.KOBLLUX?.getArchetypes?.() || host.KOBLLUX_ARCH_LOADER?.getArchetypes?.() || host.ARCHETYPES || [];
     const profile = registry.find?.(item => String(item.id).toLowerCase() === id);
     if (!window.NEBULA_ARCH?.follow(id, profile)) return;
     root.dataset.nebulaArch = id;
@@ -13704,7 +14449,10 @@ for(const host of q('pre,blockquote,.callout,.equation,.list-card')){if(host.clo
     peer.addEventListener('kob:arch', syncArch);
     addEventListener('unload', () => { observer.disconnect(); peer.removeEventListener('kob:arch', syncArch); }, {once: true});
   }
-  addEventListener('DOMContentLoaded', () => queueMicrotask(syncArch), {once: true});
+  if (peers.length) {
+    addEventListener('DOMContentLoaded', () => queueMicrotask(syncArch), {once: true});
+    window.speechSynthesis?.addEventListener('voiceschanged', () => queueMicrotask(syncArch));
+  }
 
 })();
 
@@ -15452,5 +16200,157 @@ bootKBLX(AUTO_PROFILE);
 #libCard #nebulaVaultList .nv-doc-card { display: block; padding: .8rem; }
 #libCard #nebulaVaultList .nv-doc-card .meta { min-width: 0; }
 #libCard #nebulaVaultList .nv-doc-actions { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .45rem; }
+</style>
+<style data-nebula-tl-ifsw>
+/* Três fundos do iFSw Linha Única, inclusive quando o TL abre sozinho. */
+html[data-theme] {
+  --ns-ifsw-night: radial-gradient(circle at 20% 0%, #0b1020 0%, #121c3b 40%, #1a237e 80%, #000000 100%);
+  --ns-ifsw-day: radial-gradient(circle at 30% 20%, #ffffff 0%, #f2f8ff 18%, #d0e9ff 40%, #9ed0ff 65%, #6bb9ff 85%, #59a8ff 100%);
+  --ns-ifsw-sunset: linear-gradient(180deg, #fbcfe8 0%, #fb923c 22%, #4c1d95 62%, #111827 100%);
+  --ns-gradient: var(--ns-ifsw-night);
+  --ns-card-wash: rgb(255 255 255 / .04);
+  --ns-control-wash: rgb(8 14 33 / .32);
+  --ns-preview-wash: rgb(8 14 33 / .22);
+}
+html:is([data-theme="day"], [data-theme="light"]) {
+  --ns-gradient: var(--ns-ifsw-day);
+  --ns-card-wash: rgb(255 255 255 / .38);
+  --ns-control-wash: rgb(255 255 255 / .48);
+  --ns-preview-wash: rgb(255 255 255 / .44);
+}
+html[data-theme="sunset"] {
+  --ns-gradient: var(--ns-ifsw-sunset);
+  --ns-card-wash: rgb(34 14 57 / .60);
+  --ns-control-wash: rgb(34 14 57 / .68);
+  --ns-preview-wash: rgb(34 14 57 / .60);
+}
+
+/* Uma camada de fundo só. Embutido, a janela usa o fundo real do pai. */
+html[data-theme] body,
+html[data-theme] :is(#nebulaSliceDialog, #overlay) {
+  background: transparent !important;
+}
+html[data-nebula-host="ifsw"],
+html[data-nebula-host="ifsw"] body {
+  background: transparent !important;
+}
+#nebulaSliceDialog::backdrop { background: transparent; backdrop-filter: none; }
+body:has(#nebulaSliceDialog[open]) > :not(#nebulaSliceDialog) { visibility: hidden; }
+
+html[data-theme] #playerDock .player-wrap,
+html[data-theme] #nebulaSliceDialog button {
+  background: var(--ns-control-wash) !important;
+}
+#nebulaSliceDialog #nsCopy .ns-monada-block,
+#nebulaSliceDialog #nsCopy :is(.q-card, .callout, blockquote, .list-card, .ascii-card) {
+  background: var(--ns-card-wash) !important;
+  color: var(--ns-ink) !important;
+  box-shadow: none;
+}
+#nebulaSliceDialog #nsCopy .tabelista-card { background: transparent !important; }
+#nebulaSliceDialog #nsCopy :is(.list-card, .tabelista-card) :is(li, .li-body, .tb-pair, td, th) {
+  color: var(--ns-ink);
+}
+#nebulaSliceDialog #nsCopy :is(.list-card, .tabelista-card) :is(.kv-key, a) { color: var(--ns-accent); }
+
+#nebulaSliceDialog {
+  padding: max(6px, env(safe-area-inset-top, 0px))
+    max(7px, env(safe-area-inset-right, 0px))
+    max(6px, env(safe-area-inset-bottom, 0px))
+    max(7px, env(safe-area-inset-left, 0px));
+}
+#nebulaSliceDialog[open] { gap: 5px; }
+#nebulaSliceDialog .ns-stage {
+  align-items: start;
+  align-content: start;
+  overflow-anchor: none;
+  padding-block: 5px;
+}
+#nebulaSliceDialog :is(.ns-head, .ns-controls) { gap: 5px; }
+#nebulaSliceDialog #nsNarrating {
+  max-block-size: 2.9em;
+  padding: .24em .55em;
+  border-radius: 12px;
+  background: var(--ns-preview-wash);
+  line-height: 1.2;
+  font-size: .8rem;
+}
+#nebulaSliceDialog #nsDensity::after {
+  content: attr(data-level);
+  margin-inline-start: 3px;
+  font-size: .68rem;
+}
+
+#nebulaSliceDialog[data-read-density="compact"] #nsCopy {
+  font-size: clamp(15px, 3.8vw, 18px) !important;
+  line-height: 1.5;
+}
+#nebulaSliceDialog[data-read-density="clean"] #nsCopy {
+  font-size: clamp(18px, 4.45vw, 22px) !important;
+  line-height: 1.58;
+}
+#nebulaSliceDialog[data-read-density="immersive"] #nsCopy {
+  font-size: clamp(21px, 5.5vw, 29px) !important;
+  line-height: 1.63;
+}
+#nebulaSliceDialog[data-read-density="compact"] #nsCopy .ns-monada-block {
+  padding: .5rem .62rem;
+}
+#nebulaSliceDialog[data-read-density="clean"] #nsCopy .ns-monada-block {
+  padding: .66rem .8rem;
+}
+#nebulaSliceDialog[data-read-density="immersive"] #nsCopy .ns-monada-block {
+  padding: .8rem .85rem;
+}
+#nebulaSliceDialog #nsCopy :is(.ns-monada-block, p, li, blockquote) { font-size: inherit; }
+#nebulaSliceDialog[data-read-density] #nsCopy.ns-book:not(.ns-monada-copy) {
+  inline-size: 100%;
+  max-inline-size: 100%;
+  border: 1px solid var(--ns-edge);
+  border-radius: 16px;
+  background: var(--ns-card-wash);
+  padding: .6rem .75rem;
+}
+#nebulaSliceDialog[data-read-density="compact"] #nsCopy ol li.ns-fit-list {
+  grid-template-columns: auto minmax(0, 1fr) !important;
+}
+#nebulaSliceDialog #nsCopy ol li.ns-fit-list::before {
+  max-inline-size: 60px;
+  min-inline-size: 1.25em !important;
+  overflow-wrap: anywhere;
+}
+
+/* Marcador de 9px do Beauty/iFSw. A pílula inline não toma sua coluna. */
+#nebulaSliceDialog #nsCopy.ns-book ul:not(.style-dash, [data-bullet="dash"]) {
+  list-style: none;
+  padding-inline-start: 0;
+}
+#nebulaSliceDialog #nsCopy.ns-book ul:not(.style-dash, [data-bullet="dash"])
+  > li:not(:has(input[type="checkbox"])) {
+  position: relative;
+  display: block !important;
+  min-inline-size: 0;
+  padding-inline-start: 1.05em;
+}
+#nebulaSliceDialog #nsCopy.ns-book ul:not(.style-dash, [data-bullet="dash"])
+  > li:not(:has(input[type="checkbox"]))::before {
+  content: "";
+  position: absolute;
+  display: block;
+  inset-inline-start: .15em;
+  inset-block-start: .77em;
+  inline-size: 9px !important;
+  min-inline-size: 0 !important;
+  block-size: 9px;
+  min-block-size: 0;
+  padding: 0;
+  border-radius: 50%;
+  background: linear-gradient(42deg, var(--kob-voice-primary, #0284c7), var(--kob-voice-secondary, #8550a5));
+  box-shadow: none;
+  translate: none;
+}
+#nebulaSliceDialog #nsCopy.ns-book ul > li:has(input[type="checkbox"])::before {
+  content: none;
+}
 </style>
 </body></html>
