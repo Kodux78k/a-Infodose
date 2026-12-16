@@ -93,6 +93,36 @@ window.NebulaVisualSlice = (() => {
     });
   }
 
+
+  // Trechos breves podem compartilhar uma página, sem fundir a fila de voz.
+  function isShortLine(value) {
+    const text = String(value || '').trim();
+    return text.length > 0 && text.length <= 52 &&
+      !/[\n\r]/.test(text) &&
+      !/^(?:#{1,6}\s|[-+*]\s|\d+[.)]\s|[>|`~]|::|---|\[\[|\!\[)/.test(text) &&
+      !/[:?]$/.test(text);
+  }
+
+  function compactParagraphs(root) {
+    if (document.getElementById('nebulaSliceDialog')?.dataset.readDensity === 'immersive') return;
+    let group = null;
+    for (const node of Array.from(root.children)) {
+      if (node.tagName !== 'P' || node.classList.length || !isShortLine(node.textContent)) {
+        group = null;
+        continue;
+      }
+      if (!group || group.children.length >= 6 || group.textContent.length + node.textContent.length > 165) {
+        group = document.createElement('div');
+        group.className = 'ns-compact-lines';
+        node.before(group);
+      }
+      group.append(node);
+    }
+    for (const group of root.querySelectorAll(':scope > .ns-compact-lines')) {
+      if (group.children.length === 1) group.replaceWith(group.firstChild);
+    }
+  }
+
   function nodes(source) {
     const out = document.createDocumentFragment();
     let list = null, fence = '', code = [];
@@ -125,9 +155,13 @@ window.NebulaVisualSlice = (() => {
       else append('p', line);
     }
     if (fence && code.length) append('pre', code.join('\n'));
+    const content = document.createElement('div');
+    content.append(out);
+    compactParagraphs(content);
+    out.append(...content.childNodes);
     return out;
   }
-  return { paragraphs, nodes };
+  return { paragraphs, nodes, isShortLine, compactParagraphs };
 })();
 </script>
 <meta charset="utf-8">
@@ -10022,13 +10056,14 @@ border-radius: 50%;
 </style>
 </head>
 <body>
-<dialog id="nebulaSliceDialog" aria-labelledby="nsTitle">
+<dialog id="nebulaSliceDialog" data-read-density="classic" aria-labelledby="nsTitle">
   <header class="ns-head">
     <div>
       <span class="ns-count" id="nsCount">NÉBULA · SLICE</span>
       <h2 id="nsTitle">Leitura em tela cheia</h2>
     </div>
-    <button type="button" id="nsMode" aria-pressed="false" title="Alternar renderização Mônada">Mônada</button>
+    <button type="button" id="nsMode" aria-pressed="true" title="Alternar modo Kards" aria-label="Modo Kards"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none"><rect x="7" y="3" width="10" height="18" rx="5" stroke="currentColor" stroke-width="1.6"/><path d="M7.5 12h9v4.5a4.5 4.5 0 1 1-9 0z" fill="currentColor" opacity=".62"/><path d="M10 8v1" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"/></svg></button>
+    <button type="button" id="nsDensity" title="Visualização: Clássica" aria-label="Visualização Clássica. Próxima: Compacta"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h11"/></svg></button>
     <button type="button" id="nsClose" title="Fechar leitura em tela cheia" aria-label="Fechar leitura em tela cheia" ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
   </header>
   <article class="ns-stage" id="nsStage" tabindex="0" aria-label="Trecho atual">
@@ -10037,7 +10072,7 @@ border-radius: 50%;
   <nav class="ns-controls" aria-label="Controles da leitura em tela cheia">
     <aside id="nsNarrating" aria-label="Trecho em narração" hidden></aside>
     <div id="nsAudioNotice" role="status" aria-live="polite" style="flex:0 0 100%;text-align:center"></div>
-    <progress id="nsProgress" max="1" value="0" aria-label="Progresso da leitura"></progress>
+    <input type="range" id="nsProgress" min="1" max="1" step="1" value="1" aria-label="Ir para bloco" aria-valuetext="Sem blocos" disabled>
     <button type="button" id="nsPrev" title="Trecho anterior" aria-label="Trecho anterior" ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14m12-14-10 7 10 7z"/></svg></button>
     <button type="button" id="nsPlay" title="Ouvir" aria-label="Ouvir" data-playing="false"><svg data-slice-icon="play" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 11 7-11 7z"/></svg><svg data-slice-icon="pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5v14m6-14v14"/></svg></button>
     <button type="button" id="nsNext" title="Próximo trecho" aria-label="Próximo trecho" ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14M6 5l10 7-10 7z"/></svg></button>
@@ -10074,15 +10109,11 @@ border-radius: 50%;
         <button id="ppBtn" class="pp chip" title="Play/Pause">
           <svg viewBox="0 0 24 24" id="ppIcon"><path d="M8 5v14l11-7z"></path></svg>
         </button>
-        <div class="track">
-          <div id="nowPlaying" class="now">Nada tocando</div>
-          <div id="ovSnippet" class="muted">—</div>    
-        </div>
+        <button type="button" class="track ns-player-text" id="openPlayerSlice" title="Abrir visualizador" aria-label="Abrir visualizador" aria-haspopup="dialog" aria-controls="nebulaSliceDialog"><span id="nowPlaying" class="now">Nada tocando</span><span id="ovSnippet" class="muted">—</span></button>
 
       <div class="chipi nq-actions" role="group" aria-label="Ações rápidas do player">
         <button type="button" id="bmBtn" title="Marcar este trecho" aria-label="Marcar este trecho" ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.7 5.6 6.3.9-4.5 4.4 1 6.1-5.5-2.9-5.5 2.9 1-6.1-4.5-4.4 6.3-.9z"/></svg></button>
-        <button type="button" id="viewBtn" title="Leitura em tela cheia" aria-label="Leitura em tela cheia" aria-haspopup="dialog" aria-controls="nebulaSliceDialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.8-6 10-6 10 6 10 6-3.8 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/></svg></button>
-        <button type="button" id="playerImportBtn" title="Importar arquivo" aria-label="Importar arquivo" ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 16v-5m-2 2 2-2 2 2"/></svg></button>
+        <button type="button" id="playerPasteBtn" title="Colar texto" aria-label="Colar texto" aria-controls="quickPastePanel" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="3" width="8" height="5" rx="2"/><path d="M8 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M8 14h8"/></svg></button>
         <span class="nq-sr" id="nqPlayerStatus" role="status"></span>
         
         <!-- Quick Paste Panel -->
@@ -10099,6 +10130,7 @@ border-radius: 50%;
           <div style="display:flex;gap:8px;margin-top:10px">
             <button id="qp-go" style="display:none;flex:1;background:linear-gradient(90deg,#7a57ff,#5cc6ff);border:none;color:#fff;font-weight:800;padding:10px;border-radius:12px;cursor:pointer;font-size:13px">▶ Play Agora</button>
             <button id="qp-close" style="border:1px solid rgba(255,255,255,0.15);background:transparent;color:#fff;padding:10px 14px;border-radius:12px;cursor:pointer;font-size:13px">✕</button>
+            <button type="button" class="qp-btn" id="qp-import" title="Importar arquivos" aria-label="Importar arquivos"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 16v-5m-2 2 2-2 2 2"/></svg></button>
           </div>
         </div>
       </div> 
@@ -10143,11 +10175,14 @@ border-radius: 50%;
       </div>
 
       <div class="nv-controls">
-        <button type="button" id="nebulaVaultToggle" aria-controls="nebulaVaultPanel" aria-expanded="false">Livro · Vault do iFSw</button>
+        <button type="button" id="nebulaVaultToggle" aria-controls="nebulaVaultPanel" aria-expanded="false">Livro · Vault / TL Library</button>
       </div>
       <section id="nebulaVaultPanel" aria-label="Livro e Vault do iFSw" hidden>
         <div class="nv-filters">
           <input type="search" id="nebulaVaultSearch" placeholder="Buscar no Vault" aria-label="Buscar no Vault">
+          <select id="nebulaVaultSource" aria-label="Fonte dos documentos">
+            <option value="">Vault + TL Library</option><option value="vault">Vault do iFSw</option><option value="tl">TL Library</option>
+          </select>
           <select id="nebulaVaultType" aria-label="Filtrar tipo">
             <option value="">Todos os tipos</option>
             <option value="md">Markdown</option><option value="txt">TXT</option>
@@ -10300,16 +10335,49 @@ border-radius: 50%;
  * Mantendo sua lógica completa (Trail I/O, OCR, Search, ZIP) e Prefixos DI_
  */
 (function(){
-  // ====== Dependências (CDN) ======
-  function loadScript(src){ return new Promise((res,rej)=>{ const s=document.createElement('script'); s.src=src; s.onload=res; s.onerror=()=>rej(new Error('Falha '+src)); document.head.appendChild(s); }); }
-  (async ()=>{
-    await loadScript('https://unpkg.com/pdfjs-dist@3.6.172/build/pdf.min.js');
-    await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js');
-    await loadScript('https://unpkg.com/tesseract.js@5.0.3/dist/tesseract.min.js');
-    window.pdfjsLib = window['pdfjs-dist/build/pdf'];
-    window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://unpkg.com/pdfjs-dist@3.6.172/build/pdf.worker.min.js';
-    initApp();
-  })();
+
+  // Só o formato que precisa de uma dependência dispara seu download.
+  const vendors = {
+    pdf: 'https://unpkg.com/pdfjs-dist@3.6.172/build/pdf.min.js',
+    zip: 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js',
+    ocr: 'https://unpkg.com/tesseract.js@5.0.3/dist/tesseract.min.js',
+  };
+  const downloads = new Map();
+  function library(name) {
+    const existing = {
+      pdf: window.pdfjsLib || window['pdfjs-dist/build/pdf'],
+      zip: window.JSZip,
+      ocr: window.Tesseract,
+    };
+    if (existing[name]) return Promise.resolve(existing[name]);
+    if (!downloads.has(name)) {
+      downloads.set(name, new Promise((resolve, reject) => {
+        const tag = document.createElement('script');
+        const fail = () => {
+          clearTimeout(timeout);
+          tag.remove();
+          downloads.delete(name);
+          reject(new Error('Não foi possível carregar a biblioteca de ' + name.toUpperCase() + '. Confira a conexão.'));
+        };
+        const timeout = setTimeout(fail, 10000);
+        tag.src = vendors[name];
+        tag.onerror = fail;
+        tag.onload = () => {
+          clearTimeout(timeout);
+          const lib = name === 'pdf' ? window.pdfjsLib || window['pdfjs-dist/build/pdf'] :
+            name === 'zip' ? window.JSZip : window.Tesseract;
+          if (!lib) { fail(); return; }
+          if (name === 'pdf') {
+            lib.GlobalWorkerOptions.workerSrc = 'https://unpkg.com/pdfjs-dist@3.6.172/build/pdf.worker.min.js';
+          }
+          resolve(lib);
+        };
+        document.head.append(tag);
+      }));
+    }
+    return downloads.get(name);
+  }
+  queueMicrotask(initApp);
 
   // ====== Estado ======
   let voices = [];
@@ -10341,7 +10409,7 @@ border-radius: 50%;
   const ppBtn       = document.getElementById('ppBtn');
   const ppIcon      = document.getElementById('ppIcon');
   const nowPlaying  = document.getElementById('nowPlaying');
-  const viewBtn     = document.getElementById('viewBtn');
+  const viewBtn     = document.getElementById('openPlayerSlice');
   const playerDock  = document.getElementById('playerDock');
   const dockPlayerBtn = document.getElementById('dockPlayerBtn');
 
@@ -10453,7 +10521,7 @@ border-radius: 50%;
     testVoice.onclick = previewVoice;
 
     importBtn.onclick = ()=> filePicker.click();
-    document.getElementById("playerImportBtn").onclick = () => filePicker.click();
+
     filePicker.onchange = onPickFiles;
     exportBtn.onclick = onExportZip;
     clearLibBtn.onclick = clearLibrary;
@@ -10575,7 +10643,7 @@ border-radius: 50%;
   function esc(s=''){ return s.replace(/[&<>"]/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m])); }
   function fmtBytes(b){ if(!b) return '0 B'; const u=['B','KB','MB','GB']; let i=0, v=b; while(v>=1024&&i<u.length-1){v/=1024;i++;} return (v.toFixed((i<=1)?0:1).replace('.',','))+' '+u[i]; }
   function sumSizes(list){ return list.reduce((a,x)=> a + (x.size|| (x.blob?.size||0)), 0); }
-  function setPP(isPlaying){ ppIcon.innerHTML = isPlaying ? '<path d="M8 5h3v14H8zm5 0h3v14h-3z"/>' : '<path d="M8 5v14l11-7z"/>'; listenBtn.textContent = isPlaying ? 'Pause' : 'Listen'; document.body.classList.toggle('playing', isPlaying); ppBtn.classList.toggle('pulse', isPlaying);  if (sliceDialog.open) setSliceControls(); }
+  function setPP(isPlaying){ ppIcon.innerHTML = isPlaying ? '<path d="M8 5h3v14H8zm5 0h3v14h-3z"/>' : '<path d="M8 5v14l11-7z"/>'; listenBtn.textContent = isPlaying ? 'Pause' : 'Listen'; document.body.classList.toggle('playing', isPlaying); ppBtn.classList.toggle('pulse', isPlaying);  if (sliceDialog.open) { setSliceControls(); if (!isPlaying && !speechPaused) clearSliceOutline(); } }
   function normalize(s=''){ return s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(); }
   function safeName(n){ return (n||'file.pdf').replace(/[^a-z0-9_\-\.]/gi,'_'); }
   function roundRect(ctx, x,y,w,h,r, fill, stroke){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); if(fill) ctx.fill(); if(stroke) ctx.stroke(); }
@@ -10649,7 +10717,7 @@ border-radius: 50%;
 
   async function getLibraryCopy(record) {
     if (record.type === 'md' || /\.(md|txt|html?)$/i.test(record.name)) return record.blob.text();
-    const document = await pdfjsLib.getDocument({data: new Uint8Array(await record.blob.arrayBuffer())}).promise;
+    const document = await (await library('pdf')).getDocument({data: new Uint8Array(await record.blob.arrayBuffer())}).promise;
     try {
       const pages = [];
       for (let n = 1; n <= document.numPages; n++) {
@@ -10785,7 +10853,7 @@ border-radius: 50%;
     if (!paragraphs.length) paragraphs.push({text, page: 1});
     // O leitor precisa de um registro, mas ele fica em memória, fora das duas bibliotecas.
     const fallbackId = doc.name + '|' + (doc.createdAt || '');
-    const id = 'ifsw-vault:' + (doc.id || fallbackId);
+    const id = (doc.source === 'tl' ? 'tl-library:' : 'ifsw-vault:') + (doc.id || fallbackId);
     const blob = new Blob([text], {type:'text/plain'});
     await loadCurrentFromRecord({id, name:doc.name, type:'md', blob, _paras:JSON.stringify(paragraphs)}, {parseText:true});
     await openSliceReader();
@@ -10799,30 +10867,80 @@ border-radius: 50%;
     return button;
   }
 
+
+  const vaultSource = document.getElementById('nebulaVaultSource');
+
+  function readTLDocuments() {
+    // Chave documentada pelo Livro Vivo. Não varre outras chaves nem tenta acessar outro domínio.
+    const raw = localStorage.getItem('tl_library_v1');
+    if (!raw) return [];
+    const entries = JSON.parse(raw);
+    if (!Array.isArray(entries)) return [];
+    return entries.flatMap(doc => {
+      if (typeof doc?.md !== 'string' || !doc.md.trim()) return [];
+      const title = String(doc.title || 'Documento TL').trim().replace(/[\\/]/g, '_') || 'Documento TL';
+      const name = /\.(md|markdown|txt)$/i.test(title) ? title : title + '.md';
+      return [{
+        id: doc.id, name, text: doc.md, source: 'tl',
+        createdAt: doc.createdAt, updatedAt: doc.updatedAt
+      }];
+    });
+  }
+
+  function vaultTime(doc) {
+    const raw = doc.updatedAt || doc.createdAt || 0;
+    return (typeof raw === 'number' ? raw : Date.parse(raw)) || 0;
+  }
+
+  function vaultNode(tag, classname, value) {
+    const node = document.createElement(tag);
+    if (classname) node.className = classname;
+    if (value != null) node.textContent = value;
+    return node;
+  }
+
   function paintVault() {
     const query = vaultSearch.value.trim().toLocaleLowerCase('pt-BR');
     const docs = vaultRecords.filter(doc => (!vaultType.value || vaultFormat(doc.name) === vaultType.value)
+      && (!vaultSource.value || doc.source === vaultSource.value)
       && (!query || doc.name.toLocaleLowerCase('pt-BR').includes(query)));
     if (vaultSort.value === 'name') docs.sort((a,b) => a.name.localeCompare(b.name,'pt-BR'));
-    else docs.sort((a,b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
+    else docs.sort((a,b) => vaultTime(b) - vaultTime(a));
     vaultList.replaceChildren();
-    vaultStatus.textContent = docs.length ? docs.length + ' de ' + vaultRecords.length + ' documentos' :
-      (vaultRecords.length ? 'Nenhum documento com esses filtros.' :
-       'Nenhum Markdown ou TXT neste Vault. Abra pelo mesmo endereço e navegador do Kard.');
+    vaultStatus.textContent = docs.length
+      ? docs.length + ' de ' + vaultRecords.length + ' documentos'
+      : (vaultRecords.length ? 'Nenhum documento com esses filtros.'
+        : 'Nenhum Markdown ou TXT no Vault ou no TL Library neste endereço.');
     for (const doc of docs) {
-      const row = document.createElement('li');
-      const heading = document.createElement('strong');
-      heading.textContent = doc.name;
-      const type = document.createElement('small');
-      type.textContent = vaultFormat(doc.name).toUpperCase();
+      const row = vaultNode('li', 'item nv-doc-card');
+      const head = vaultNode('div', 'item-row');
+      const format = vaultFormat(doc.name).toUpperCase();
+      const icon = vaultNode('div', 'pdf-ico md-ico', format);
+      const meta = vaultNode('div', 'meta');
+      const title = vaultNode('div', 'name', doc.name);
+      title.title = doc.name;
+      const badge = vaultNode('span', 'page-badge', doc.source === 'tl' ? 'TL Library' : 'Vault do iFSw');
+      const size = vaultNode('span', 'size', fmtBytes(new Blob([doc.text]).size));
+      const info = vaultNode('div', 'item-meta-row');
+      info.append(badge, size);
+      meta.append(title, info);
+      head.append(icon, meta);
+      row.append(head);
+      const excerpt = doc.text.replace(/^\s{0,3}#{1,6}\s+/gm, '').replace(/\s+/g, ' ').trim();
+      if (excerpt) row.append(vaultNode('div', 'item-snippet', excerpt.slice(0, 138)));
+      const actions = vaultNode('div', 'nv-doc-actions');
       const read = vaultButton('Ler', async () => {
         read.disabled = true;
         try { await openVaultDocument(doc); }
-        catch { alert('Não foi possível abrir esse arquivo no Livro.'); }
+        catch { alert('Não foi possível abrir esse documento no leitor.'); }
         finally { read.disabled = false; }
       });
+      const copy = vaultButton('Copiar', async () => {
+        try { await navigator.clipboard.writeText(doc.text); vaultStatus.textContent = 'Texto copiado.'; }
+        catch { vaultStatus.textContent = 'Não deu para copiar aqui. Abra no Safari ou use Baixar.'; }
+      });
       const download = vaultButton('Baixar', () => {
-        const url = URL.createObjectURL(new Blob([doc.text], {type:'application/octet-stream'}));
+        const url = URL.createObjectURL(new Blob([doc.text], {type:'text/plain;charset=UTF-8'}));
         const link = document.createElement('a');
         link.href = url;
         link.download = doc.name;
@@ -10831,24 +10949,29 @@ border-radius: 50%;
         link.remove();
         setTimeout(() => URL.revokeObjectURL(url), 30000);
       });
-      row.append(heading, type, read, download);
+      actions.append(read, copy, download);
+      row.append(actions);
       vaultList.append(row);
     }
   }
 
   async function refreshVault() {
     const epoch = ++vaultEpoch;
-    vaultStatus.textContent = 'Buscando no Vault…';
-    try {
-      const records = await readExistingVault();
-      if (epoch !== vaultEpoch) return;
-      vaultRecords = records.filter(doc => typeof doc?.name === 'string'
-        && typeof doc.text === 'string' && vaultFormat(doc.name));
-      paintVault();
-    } catch {
-      if (epoch !== vaultEpoch) return;
-      vaultList.replaceChildren();
-      vaultStatus.textContent = 'Vault indisponível aqui. Abra a Nébula dentro do iFSw.';
+    vaultStatus.textContent = 'Buscando no Vault e no TL Library…';
+    const [vault, tl] = await Promise.allSettled([
+      Promise.resolve().then(readExistingVault),
+      Promise.resolve().then(readTLDocuments)
+    ]);
+    if (epoch !== vaultEpoch) return;
+    vaultRecords = [
+      ...(vault.status === 'fulfilled' ? vault.value.filter(doc => typeof doc?.name === 'string'
+        && (vaultFormat(doc.name) === 'md' || vaultFormat(doc.name) === 'txt') && typeof doc.text === 'string')
+        .map(doc => ({...doc, source: 'vault'})) : []),
+      ...(tl.status === 'fulfilled' ? tl.value : []),
+    ];
+    paintVault();
+    if (vault.status === 'rejected' || tl.status === 'rejected') {
+      vaultStatus.textContent += ' · Uma das fontes não pôde ser lida neste navegador.';
     }
   }
 
@@ -10862,6 +10985,8 @@ border-radius: 50%;
   });
   vaultSearch.addEventListener('input', paintVault);
   vaultType.addEventListener('change', paintVault);
+  vaultSource.addEventListener('change', paintVault);
+  addEventListener('storage', event => { if (event.key === 'tl_library_v1' && !vaultPanel.hidden) refreshVault(); });
   vaultSort.addEventListener('change', paintVault);
   document.getElementById('nebulaVaultRefresh').addEventListener('click', refreshVault);
   addEventListener('focus', () => { if (!vaultPanel.hidden) refreshVault(); });
@@ -10971,7 +11096,8 @@ border-radius: 50%;
       setTimeout(()=>{ importBar.style.width='0%'; importStatus.textContent='Pronto'; }, 1500);
     }
     if(zips.length){
-      const JSZip = window.JSZip;
+      const JSZip = await library('zip').catch(error => { importStatus.textContent = error.message; return null; });
+      if (!JSZip) { await renderLibrary(); return; }
       for(const z of zips){
         importStatus.textContent = `Abrindo ZIP: ${z.name}`;
         const zip = await JSZip.loadAsync(z);
@@ -10994,7 +11120,8 @@ border-radius: 50%;
   }
 
   async function onExportZip(){
-    const JSZip = window.JSZip;
+    const JSZip = await library('zip').catch(error => { alert(error.message); return null; });
+    if (!JSZip) return;
     const items = await dbAll();
     if(!items.length){ alert('Biblioteca vazia.'); return; }
     exportStatus.textContent = 'Preparando ZIP...'; exportBar.style.width='2%';
@@ -11011,13 +11138,15 @@ border-radius: 50%;
   async function startFromLibrary(id, autoplay=false){
     const rec = await dbGet(id);
     if(!rec){ alert('Arquivo não encontrado'); return; }
-    await loadCurrentFromRecord(rec, {parseText:true});
+    try { await loadCurrentFromRecord(rec, {parseText:true}); }
+    catch (error) { alert(error.message); return; }
     if(autoplay) startSpeaking();
   }
   async function viewFromLibrary(id){
     const rec = await dbGet(id);
     if(!rec){ alert('Arquivo não encontrado'); return; }
-    await loadCurrentFromRecord(rec, {parseText:true});
+    try { await loadCurrentFromRecord(rec, {parseText:true}); }
+    catch (error) { alert(error.message); return; }
     await openSliceReader();
   }
 
@@ -11047,11 +11176,11 @@ border-radius: 50%;
       }
       return;
     }
-    current.pdfDoc = await pdfjsLib.getDocument({data: current.pdfData}).promise;
+    current.pdfDoc = await (await library('pdf')).getDocument({data: current.pdfData}).promise;
     current.pages = current.pdfDoc.numPages;
     if(parseText){
       current.paragraphs = await extractTextSmart(current.pdfDoc);
-      for(const seg of current.paragraphs){ delete seg._karaTrailIdx; }
+      for(const seg of current.paragraphs){ delete seg._karaTrailIdx; seg.isNebulaPdf = true; }
       
       const savedPct = progressMap[current.id] || 0;
       current.idx = Math.floor((savedPct / 100) * current.paragraphs.length);
@@ -11068,7 +11197,8 @@ border-radius: 50%;
       const list = await dbAll(); if(list.length){ await viewFromLibrary(list.sort((a,b)=>b.savedAt-a.savedAt)[0].id); } else { alert('Importe um PDF primeiro.'); }
       return;
     }
-    if(!current.pdfDoc){ current.pdfDoc = await pdfjsLib.getDocument({data: current.pdfData}).promise; current.pages = current.pdfDoc.numPages; }
+    if (!current.pdfDoc && !current.pdfData) return;
+    if(!current.pdfDoc){ current.pdfDoc = await (await library('pdf')).getDocument({data: current.pdfData}).promise; current.pages = current.pdfDoc.numPages; }
     ovTitle.textContent = current.name || 'PDF';
     ovPages = current.pages; if(!ovPage) ovPage = 1;
     overlay.classList.add('show'); overlay.setAttribute('aria-hidden','false');
@@ -11349,7 +11479,19 @@ border-radius: 50%;
   let liveSlice = null;
   let displayedSlices = null;
   let sliceViewIndex = -1;
-  let monadaMode = false;
+  let monadaMode = true;
+  const density = document.getElementById('nsDensity');
+  const visualModes = [['classic', 'Clássica'], ['compact', 'Compacta'], ['immersive', 'Imersiva']];
+  density.addEventListener('click', () => {
+    const index = visualModes.findIndex(mode => mode[0] === sliceDialog.dataset.readDensity);
+    const next = (index + 1) % visualModes.length;
+    const [mode, label] = visualModes[next];
+    sliceDialog.dataset.readDensity = mode;
+    density.title = 'Visualização: ' + label;
+    density.setAttribute('aria-label', 'Visualização ' + label + '. Próxima: ' + visualModes[(next + 1) % visualModes.length][1]);
+    displayedSlices = null;
+    paintSlice();
+  });
   sliceUi.Mode.addEventListener('click', () => {
     monadaMode = !monadaMode;
     sliceUi.Mode.setAttribute('aria-pressed', String(monadaMode));
@@ -11367,13 +11509,32 @@ border-radius: 50%;
       sliceMap = [];
       let section = null;
       let group = null;
+      let lastPage = null;
+      function startVisual(source, page, short) {
+        if (short && group?.short && page === lastPage &&
+            group.lines < 6 && group.source.length + source.length <= 165) {
+          group.source += '\n' + source;
+          group.lines++;
+        } else {
+          group = null;
+        }
+        section = { source, short };
+        lastPage = page;
+      }
       for (let paragraph = 0; paragraph < speechChunks.length; paragraph++) {
-        const source = speechParagraphs[paragraph]?.visualSlice;
-        if (typeof source === 'string') { section = source; group = null; }
+        const seg = speechParagraphs[paragraph];
+        const source = seg?.visualSlice;
         const queue = speechChunks[paragraph];
+        const explicit = typeof source === 'string';
+        const isShort = window.NebulaVisualSlice.isShortLine;
+        if (explicit) startVisual(source, seg.page, isShort(source));
+        else if (seg?.isNebulaPdf) {
+          if (isShort(seg.text)) startVisual(seg.text.trim(), seg.page, true);
+          else { section = null; group = null; lastPage = seg.page; }
+        }
         if (section !== null) {
           if (!group && queue.length) {
-            group = { paragraph, index: 0, through: paragraph, source: section };
+            group = {paragraph, index: 0, through: paragraph, source: section.source, short: section.short, lines: 1};
             sliceMap.push(group);
           }
           if (group) group.through = paragraph;
@@ -11387,6 +11548,50 @@ border-radius: 50%;
     }
   }
 
+  let draggingSlice = false;
+
+  function clearSliceOutline() {
+    sliceUi.Copy.querySelector('[data-ns-narrating]')?.removeAttribute('data-ns-narrating');
+    sliceUi.Copy.removeAttribute('data-ns-narrating');
+  }
+
+  const spokenKey = value => normalize(String(value || '')).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  function markNarratingBlock(chunk, page) {
+    if ((!current.playing && !speechPaused) || !chunk || selectedPassage) { clearSliceOutline(); return; }
+    const query = spokenKey(chunk);
+    if (!query) { clearSliceOutline(); return; }
+    const selector = 'p,h1,h2,h3,h4,h5,h6,li,blockquote,.callout,.tb-pair';
+    const candidates = [...sliceUi.Copy.querySelectorAll(selector)].filter(el => !el.querySelector(selector));
+    const words = query.split(' ');
+    let best = null, bestScore = 0;
+    const offset = Math.max(0, (liveSlice?.paragraph ?? 0) - (page?.paragraph ?? 0));
+    candidates.forEach((el, i) => {
+      const text = spokenKey(el.textContent);
+      if (!text) return;
+      let score = 0;
+      if (text === query) score = 12;
+      else if ((' ' + text + ' ').includes(' ' + query + ' ')) score = 9;
+      else if ((' ' + query + ' ').includes(' ' + text + ' ')) score = 7 + Math.min(1, text.length / query.length);
+      else {
+        const keyWords = new Set(text.split(' '));
+        const shared = words.filter(w => keyWords.has(w)).length;
+        if (shared >= 2 && shared / words.length >= .5) score = shared / words.length * 5;
+      }
+      if (score) score += 1 / (12 + Math.abs(i - offset));
+      if (score > bestScore) { best = el; bestScore = score; }
+    });
+    const block = best || (candidates.length <= 1 ? candidates[0] || sliceUi.Copy : null);
+    if (block?.hasAttribute('data-ns-narrating')) return;
+    clearSliceOutline();
+    if (!block) return;
+    block.dataset.nsNarrating = 'true';
+    const viewport = sliceUi.Stage.getBoundingClientRect();
+    const box = block.getBoundingClientRect();
+    if (box.top < viewport.top || box.bottom > viewport.bottom) {
+      sliceUi.Stage.scrollTop += box.top - viewport.top - 14;
+    }
+  }
+
   function setSliceControls() {
     const paused = speechPaused;
     const label = current.playing ? 'Pausar' : paused ? 'Continuar' : 'Ouvir';
@@ -11394,6 +11599,44 @@ border-radius: 50%;
     sliceUi.Play.title = label;
     sliceUi.Play.dataset.playing = String(current.playing);
     sliceUi.Play.disabled = !sliceMap.length || !('speechSynthesis' in window);
+  }
+
+
+  function paintBracketLabels(root) {
+    // O detalhe visual se aplica só ao conteúdo do Slice, e nunca a ações do host.
+    const labelPattern = /(^|[^\\\[!])\[([^\[\]\r\n]{1,42})\](?!\s*\(|\])/gu;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const nodes = [];
+    for (let node; (node = walker.nextNode()); ) {
+      if (!node.parentElement.closest('a, button, code, pre, .chip, .chip-btn, .ns-inline-pill')) nodes.push(node);
+    }
+    for (const node of nodes) {
+      const source = node.textContent;
+      const frag = document.createDocumentFragment();
+      let end = 0;
+      for (const match of source.matchAll(labelPattern)) {
+        const label = match[2].trim();
+        if (!label || !/^[\p{L}\p{N}][\p{L}\p{N} ._+:/·’'-]*$/u.test(label)) continue;
+        const start = match.index + match[1].length;
+        frag.append(document.createTextNode(source.slice(end, start)));
+        const pill = document.createElement('span');
+        pill.className = 'ns-bracket-pill';
+        pill.textContent = '[' + label + ']';
+        frag.append(pill);
+        end = match.index + match[0].length;
+      }
+      if (end) {
+        frag.append(document.createTextNode(source.slice(end)));
+        node.replaceWith(frag);
+      }
+    }
+    for (const pill of root.querySelectorAll('.chip, .chip-btn, .ns-inline-pill, .ns-bracket-pill')) {
+      if (!pill.matches('.ns-inline-pill') && !/^\[/.test(pill.textContent.trim())) continue;
+      pill.classList.add('ns-bracket-pill');
+      pill.closest('p, li, blockquote')?.classList.add('ns-tagged-line');
+      // Pontuação não transforma uma etiqueta inline numa caixa dentro do Kard.
+      pill.closest('p.q-card')?.classList.remove('q-card');
+    }
   }
 
   function paintSlice() {
@@ -11407,9 +11650,12 @@ border-radius: 50%;
       : sliceMap.findIndex(x => (x.through ?? x.paragraph) >= current.idx);
     if (index < 0 && sliceMap.length) index = sliceMap.length - 1;
     sliceUi.Title.textContent = current.name || 'Leitura em tela cheia';
-    sliceUi.Count.textContent = sliceMap.length ? (index + 1) + ' / ' + sliceMap.length : 'NÉBULA · SEM TEXTO';
     sliceUi.Progress.max = sliceMap.length || 1;
-    sliceUi.Progress.value = index + 1;
+    sliceUi.Progress.disabled = sliceMap.length <= 1;
+    if (!draggingSlice) sliceUi.Progress.value = Math.max(1, index + 1);
+    const countLabel = sliceMap.length ? 'Bloco ' + sliceUi.Progress.value + ' de ' + sliceMap.length : 'NÉBULA · SEM TEXTO';
+    sliceUi.Count.textContent = countLabel;
+    sliceUi.Progress.setAttribute('aria-valuetext', countLabel);
     sliceUi.Prev.disabled = index <= 0;
     sliceUi.Next.disabled = index < 0 || index >= sliceMap.length - 1;
     sliceUi.Original.hidden = !current.pdfDoc;
@@ -11418,7 +11664,10 @@ border-radius: 50%;
     const chunk = narrated?.spoken || speechChunks[sliceMap[index]?.paragraph]?.[sliceMap[index]?.index]?.spoken;
     sliceUi.Narrating.hidden = monadaMode || !chunk;
     if (sliceUi.Narrating.textContent !== (chunk || '')) sliceUi.Narrating.textContent = chunk || '';
-    if (sliceViewIndex === index && displayedSlices === sliceMap) return;
+    if (sliceViewIndex === index && displayedSlices === sliceMap) {
+      markNarratingBlock(narrated?.spoken, sliceMap[index]);
+      return;
+    }
     displayedSlices = sliceMap;
     sliceViewIndex = index;
     const page = sliceMap[index];
@@ -11428,6 +11677,7 @@ border-radius: 50%;
     else if (page?.source != null) sliceUi.Copy.replaceChildren(window.NebulaVisualSlice.nodes(page.source));
     else sliceUi.Copy.textContent = page?.spoken.replace(/\s+/g, ' ') ||
       'Não encontrei texto legível neste arquivo. Se for um PDF digitalizado, abra o PDF original.';
+    paintBracketLabels(sliceUi.Copy);
     sliceUi.Stage.scrollTop = 0;
     sliceUi.Copy.classList.remove('ns-in');
     void sliceUi.Copy.offsetWidth;
@@ -11440,6 +11690,7 @@ border-radius: 50%;
       block.tabIndex = 0;
       block.setAttribute('aria-description', 'Pressione Enter para ouvir só este trecho.');
     }
+    markNarratingBlock(narrated?.spoken, page);
 
   }
 
@@ -11452,6 +11703,9 @@ border-radius: 50%;
       }
       closeOverlay();
       if (!sliceDialog.open) {
+        monadaMode = true;
+        sliceUi.Mode.setAttribute('aria-pressed', 'true');
+        displayedSlices = null;
         document.getElementById('nsAudioNotice').textContent = '';
         sliceDialog.showModal();
       }
@@ -11462,9 +11716,9 @@ border-radius: 50%;
     }
   }
 
-  function moveSlice(delta) {
+  function goToSlice(target) {
     ensureSpeechChunks();
-    const index = Math.min(sliceMap.length - 1, Math.max(0, sliceViewIndex + delta));
+    const index = Math.min(sliceMap.length - 1, Math.max(0, target));
     const slice = sliceMap[index];
     if (!slice) return;
     const speaking = current.playing;
@@ -11478,6 +11732,23 @@ border-radius: 50%;
     }
   }
 
+  function moveSlice(delta) { goToSlice(sliceViewIndex + delta); }
+
+  sliceUi.Progress.addEventListener('pointerdown', () => { draggingSlice = true; });
+  sliceUi.Progress.addEventListener('pointerup', () => { draggingSlice = false; });
+  sliceUi.Progress.addEventListener('pointercancel', () => { draggingSlice = false; paintSlice(); });
+  sliceUi.Progress.addEventListener('blur', () => { draggingSlice = false; });
+  sliceUi.Progress.addEventListener('input', () => {
+    const label = 'Bloco ' + sliceUi.Progress.value + ' de ' + sliceMap.length;
+    sliceUi.Count.textContent = label;
+    sliceUi.Progress.setAttribute('aria-valuetext', label);
+  });
+  sliceUi.Progress.addEventListener('change', () => {
+    const target = Number(sliceUi.Progress.value) - 1;
+    draggingSlice = false;
+    if (target === sliceViewIndex) { paintSlice(); return; }
+    goToSlice(target);
+  });
   sliceUi.Prev.onclick = () => moveSlice(-1);
   sliceUi.Next.onclick = () => moveSlice(1);
   sliceUi.Play.onclick = () => {
@@ -11529,7 +11800,7 @@ border-radius: 50%;
   });
 
   sliceDialog.addEventListener('keydown', event => {
-    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey ||
+    if (event.target === sliceUi.Progress || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey ||
         (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return;
     event.preventDefault();
     moveSlice(event.key === 'ArrowLeft' ? -1 : 1);
@@ -11785,7 +12056,7 @@ border-radius: 50%;
     const cnv = document.createElement('canvas'); cnv.width = vw.width; cnv.height = vw.height;
     await page.render({canvasContext: cnv.getContext('2d'), viewport: vw}).promise;
     let result;
-    try{ result = await Tesseract.recognize(cnv, 'por+eng', { logger:()=>{} }); }
+    try{ result = await (await library('ocr')).recognize(cnv, 'por+eng', { logger:()=>{} }); }
     catch(e){ console.warn('OCR falhou:', e); ocrCache[pageNum]={baseW:cnv.width, baseH:cnv.height, segments:[{text:'[OCR indisponível nesta página]', page:pageNum}]}; return ocrCache[pageNum].segments; }
     const words = result?.data?.words || [];
     const groups = {};
@@ -11906,6 +12177,8 @@ border-radius: 50%;
   // ---- Quick Paste Panel ----
   const qpBtn    = document.getElementById('quickPasteBtn');
   const qpPanel  = document.getElementById('quickPastePanel');
+  const playerPaste = document.getElementById('playerPasteBtn');
+  const quickImport = document.getElementById('qp-import');
   const qpClose  = document.getElementById('qp-close');
   const qpTa     = document.getElementById('qp-textarea');
   const qpGo     = document.getElementById('qp-go');
@@ -11916,11 +12189,27 @@ border-radius: 50%;
 
   const LAST_TEXT_KEY = 'di_nebula_lastText';
 
-  function showPanel(){ if(qpPanel) qpPanel.style.display='block'; }
-  function hidePanel(){ if(qpPanel) qpPanel.style.display='none'; if(qpTa) qpTa.style.display='none'; if(qpGo) qpGo.style.display='none'; }
+  function showPanel() {
+    qpPanel.style.display = 'block';
+    playerPaste?.setAttribute('aria-expanded', 'true');
+  }
+  function hidePanel() {
+    qpPanel.style.display = 'none';
+    playerPaste?.setAttribute('aria-expanded', 'false');
+    if (qpTa) qpTa.style.display = 'none';
+    if (qpGo) qpGo.style.display = 'none';
+  }
 
   if(qpBtn) qpBtn.addEventListener('click', ()=>{ qpPanel.style.display === 'none' ? showPanel() : hidePanel(); });
   if(qpClose) qpClose.addEventListener('click', hidePanel);
+  playerPaste?.addEventListener('click', () => {
+    if (qpPanel.style.display === 'none') showPanel();
+    else hidePanel();
+  });
+  quickImport?.addEventListener('click', () => {
+    hidePanel();
+    document.getElementById('filePicker')?.click();
+  });
 
   function activateText(text){
     text = String(text || '');
@@ -12825,8 +13114,14 @@ for(const host of q('pre,blockquote,.callout,.equation,.list-card')){if(host.clo
     // O Slice é leitura: não despacha ações contidas em um arquivo do Vault.
     article.querySelectorAll('button').forEach(button => {
       if (button.matches('.copy-hint')) button.remove();
-      else button.replaceWith(document.createTextNode(button.textContent));
+      else {
+        const label = document.createElement('span');
+        label.className = 'ns-inline-pill';
+        label.textContent = button.textContent;
+        button.replaceWith(label);
+      }
     });
+    window.NebulaVisualSlice.compactParagraphs(article);
     const page = document.createElement('section');
     page.className = 'ns-monada-page';
     Array.from(article.children).forEach((node, index) => {
@@ -13083,6 +13378,1524 @@ html:is([data-theme="day"],[data-theme="light"]) #nebulaSliceDialog .ns-monada-b
   outline: 2px solid var(--ns-accent);
   outline-offset: 3px;
 }
+</style>
+<style data-nebula-kards-layout>
+
+#playerDock .ns-player-text {
+  display: block;
+  min-width: 0;
+  border: 0;
+  background: transparent !important;
+  padding: 0;
+  text-align: start;
+  cursor: pointer;
+}
+#playerDock .ns-player-text > span { display: block; }
+#playerDock .ns-player-text .now { color: var(--ns-ink); }
+#playerDock .ns-player-text:focus-visible { outline: 2px solid var(--ns-accent); outline-offset: 3px; }
+#playerDock .ns-player-text #ovSnippet {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#qp-import svg { width: 20px; height: 20px; }
+#nebulaSliceDialog #nsMode {
+  width: 38px;
+  min-width: 38px;
+  padding-inline: 0;
+  color: var(--ns-accent) !important;
+}
+#nebulaSliceDialog #nsMode[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--ns-accent); }
+#nebulaSliceDialog #nsMode svg { width: 23px; height: 23px; }
+#nebulaSliceDialog .ns-copy.ns-book:not(.ns-monada-copy) {
+  max-inline-size: 100%;
+  font: 580 clamp(22px, 5.6vw, 38px)/1.46 system-ui;
+  font-size: clamp(22px, 5.6vw, 38px) !important;
+  text-wrap: pretty;
+  overflow-wrap: break-word;
+}
+#nebulaSliceDialog .ns-copy.ns-book:not(.ns-monada-copy) :is(h3,h4,h5,h6) {
+  font-size: 1.24em !important;
+}
+#nebulaSliceDialog .ns-copy.ns-book:not(.ns-monada-copy) :is(p,li,blockquote) {
+  font-size: inherit !important;
+}
+#nebulaSliceDialog .ns-compact-lines > p { margin: .15em 0; }
+#nebulaSliceDialog .ns-monada-block p.q-card { display: block; }
+#nebulaSliceDialog .ns-monada-block :is(.chip, .chip-btn, .ns-inline-pill) {
+  display: inline;
+  vertical-align: baseline;
+  margin-inline: .04em;
+  padding: .08em .38em;
+  font-size: .88em;
+  font-weight: 620;
+  line-height: 1.55;
+  color: var(--ns-ink);
+  text-shadow: none;
+  background: color-mix(in srgb, var(--ns-accent) 12%, var(--ns-panel));
+  border: 1px solid color-mix(in srgb, var(--ns-accent) 32%, var(--ns-edge));
+  border-radius: 999px;
+  box-shadow: none;
+  cursor: inherit;
+  user-select: text;
+}
+</style>
+<style data-nebula-slice-transport>
+
+#nebulaSliceDialog #nsProgress {
+  flex: 0 0 100%;
+  width: 100%;
+  min-width: 0;
+  height: 24px;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  accent-color: var(--ns-accent);
+  cursor: pointer;
+}
+#nebulaSliceDialog #nsProgress:focus-visible { outline: 2px solid var(--ns-accent); outline-offset: 1px; }
+#nebulaSliceDialog #nsCopy[data-ns-narrating="true"],
+#nebulaSliceDialog #nsCopy [data-ns-narrating="true"] {
+  border-radius: .5rem;
+  outline: 2px solid var(--ns-accent);
+  outline-offset: 3px;
+}
+</style>
+<script data-nebula-source="inline-8.js · Painel DEV adaptado">
+
+// =============================================================
+// KDX.DevPanel v4.0 · Dashboard + Dev integrado no Dual78kChat
+// Patch: UPLOAD multi + lists (KDX JSON/CSS/JS lists)
+// =============================================================
+(function(){
+
+  // -------------------------------------------------
+  // 0) Botão de toggle (usa #icon-code se existir)
+  // -------------------------------------------------
+  const codeBtn = document.getElementById('icon-code');
+  const hasCodeBtn = !!codeBtn;
+
+  // Fallback: mini quadradinho no canto (pode remover se não quiser)
+  let fallbackBtn = null;
+  if (!hasCodeBtn) {
+    fallbackBtn = document.createElement('button');
+    fallbackBtn.type = 'button';
+    fallbackBtn.id = 'kdxDevToggleFallback';
+    fallbackBtn.textContent = '</>';
+    fallbackBtn.title = 'Painel DEV';
+    fallbackBtn.setAttribute('aria-label', 'Abrir painel DEV');
+    document.body.appendChild(fallbackBtn);
+  }
+
+  // -------------------------------------------------
+  // 1) CSS do painel (integra com tokens existentes)
+  // -------------------------------------------------
+  const style = document.createElement('style');
+  style.id = 'kdxDevPanelStyles';
+  style.textContent = `
+    /* KDX DevPanel v4.0 – integrado */
+
+    #kdxDevToggleFallback{
+  position:fixed;
+  bottom:12px;
+  right:12px;
+  padding:6px 10px;
+  font-size:12px;
+  border-radius:10px;
+  border:1px solid rgba(255,255,255,.14);
+  background:linear-gradient(180deg, rgba(0,0,0,.78), rgba(6,10,22,.9));
+  color:#fff;
+  z-index:12;
+  cursor:pointer;
+  backdrop-filter: blur(6px);
+  box-shadow:0 8px 20px rgba(0,0,0,.5);
+}
+
+/* -- painel centralizado (horizontal center, flutua acima do centro vertical) -- */
+#kdxDevPanel{
+  position:fixed;
+  left:50%;
+  transform:translateX(-50%) translateY(8px) scale(.995);
+  bottom:auto;
+  top:8vh;                         /* afasta do topo em telas maiores */
+  width:min(760px, 95vw);         /* mais largo em desktop, responsivo */
+  max-width:95vw;
+  height:80vh;                    /* AUMENTADO: mais espaço vertical */
+  max-height:92vh;
+  border-radius:16px;
+  background:var(--bg-panel, rgba(6,10,22,.96));
+  backdrop-filter:blur(14px) saturate(1.05);
+  box-shadow:0 28px 60px rgba(0,0,0,.6);
+  border:1px solid rgba(0,245,255,.18);
+  color:var(--text, #e6f3ff);
+  font-family:inherit;
+  font-size:13px;
+  display:flex;
+  flex-direction:column;
+  opacity:0;
+  pointer-events:none;
+  transition:opacity .22s cubic-bezier(.2,.9,.2,1), transform .22s ease;
+  z-index:100;
+  padding:8px;
+}
+
+/* aberto */
+#kdxDevPanel.open{
+  opacity:0.96;
+  pointer-events:auto;
+  transform:translateX(-50%) translateY(0) scale(1);
+}
+
+
+    /* header */
+#kdxDevHeader{
+  padding:8px 10px 6px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  border-bottom:1px solid rgba(255,255,255,.04);
+  font-size:11px;
+  text-transform:uppercase;
+  letter-spacing:.09em;
+  gap:10px;
+}
+#kdxDevHeader .left{
+  display:flex;
+  align-items:center;
+  gap:10px;
+}
+#kdxDevHeader span{
+  opacity:.85;
+  cursor:pointer;
+  font-weight:600;
+  font-size:12px;
+}
+
+
+    /* TABS: pills com indicador e rolagem quando necessário */
+#kdxDevTabs{
+  display:flex;
+  gap:8px;
+  padding:10px;
+  align-items:center;
+  overflow:auto;
+  -webkit-overflow-scrolling:touch;
+  border-bottom:1px solid rgba(255,255,255,.03);
+  scrollbar-width:thin;
+}
+.kdxDevTab{
+  flex:0 0 auto;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  padding:8px 12px;
+  font-size:12px;
+  text-transform:uppercase;
+  letter-spacing:.06em;
+  cursor:pointer;
+  opacity:.78;
+  border-radius:999px;
+  background:linear-gradient(180deg, rgba(255,255,255,.02), rgba(0,0,0,.02));
+  border:1px solid transparent;
+  transition:all .18s ease;
+  color:var(--text, #e6f3ff);
+}
+    .kdxDevTab:last-child{ border-right:none; }
+    .kdxDevTab.active{
+      opacity:1;
+      background:var(--accent, #00f5ff);
+      color:#000;
+      font-weight:600;
+    }
+
+    .kdxDevSection{
+      display:none;
+      flex:1;
+      padding:6px 8px 8px;
+      overflow:auto;
+    }
+    .kdxDevSection.active{ display:block; }
+
+    /* DASHBOARD – cards bonitos pro usuário */
+    #kdxDevSection-dash{
+      display:block;
+    }
+    #kdxDashIntro{
+      font-size:11px;
+      opacity:.8;
+      margin-bottom:6px;
+    }
+    #kdxDashGrid{
+      display:grid;
+      grid-template-columns:1fr 1fr;
+      gap:6px;
+      margin-bottom:6px;
+    }
+    .kdxDashCard{
+      border-radius:10px;
+      padding:6px 7px;
+      background:
+        radial-gradient(circle at 0 0, rgba(0,245,255,.24), transparent 55%),
+        radial-gradient(circle at 100% 100%, rgba(255,75,255,.18), transparent 55%),
+        rgba(2,5,14,.96);
+      border:1px solid rgba(255,255,255,.08);
+      box-shadow:0 10px 26px rgba(0,0,0,.65);
+    }
+    .kdxDashLabel{
+      font-size:9px;
+      text-transform:uppercase;
+      letter-spacing:.08em;
+      opacity:.7;
+      margin-bottom:2px;
+    }
+    .kdxDashValue{
+      font-size:13px;
+      font-weight:600;
+      margin-bottom:1px;
+    }
+    .kdxDashSub{
+      font-size:10px;
+      opacity:.75;
+    }
+    #kdxDashActions{
+      display:flex;
+      gap:4px;
+      margin-top:4px;
+    }
+    #kdxDashActions button{
+      flex:1;
+      padding:5px 0;
+      border-radius:999px;
+      border:1px solid rgba(0,245,255,.45);
+      background:rgba(1,3,10,.96);
+      color:var(--text,#e4ecff);
+      font-size:10px;
+      cursor:pointer;
+    }
+    #kdxDashActions button:hover{
+      background:rgba(0,245,255,.16);
+    }
+
+    /* LOG */
+    #kdxLogFilter{
+      width:100%;
+      margin-bottom:4px;
+      border-radius:6px;
+      border:1px solid rgba(0,245,255,.4);
+      background:rgba(2,5,14,.96);
+      color:var(--text,#e4ecff);
+      padding:3px 6px;
+      font-size:11px;
+    }
+    #kdxDevLog{
+      border-radius:8px;
+      border:1px solid rgba(0,245,255,.24);
+      background:rgba(1,3,10,.98);
+      font-family:monospace;
+      font-size:11px;
+      padding:6px;
+      max-height:calc(65vh - 110px);
+      overflow:auto;
+      white-space:pre-wrap;
+    }
+    .kdxLog-info{ color:#4cf; }
+    .kdxLog-warn{ color:#ffb83b; }
+    .kdxLog-error{ color:#ff4b6b; }
+    .kdxLog-system{ color:#00ff9c; }
+
+    /* Upload */
+    .kdxUploadBox{
+      border-radius:8px;
+      border:1px dashed rgba(0,245,255,.32);
+      background:rgba(255,255,255,.02);
+      padding:6px;
+      margin-bottom:8px;
+    }
+    .kdxUploadBox strong{
+      font-size:11px;
+      letter-spacing:.04em;
+      text-transform:uppercase;
+    }
+    .kdxUploadBox input{
+      margin-top:4px;
+      font-size:11px;
+      width:100%;
+    }
+
+    /* Editor */
+    #kdxDevEditorWrap{
+      border-radius:8px;
+      border:1px solid rgba(0,245,255,.32);
+      background:rgba(2,5,14,.98);
+      min-height:160px;
+      position:relative;
+      overflow:hidden;
+    }
+    #kdxDevEditorText{
+      width:100%;
+      height:160px;
+      background:transparent;
+      border:none;
+      color:var(--text,#e4ecff);
+      font-family:monospace;
+      font-size:11px;
+      padding:6px;
+      resize:none;
+      outline:none;
+    }
+    #kdxDevEditorMonaco{
+      position:absolute;
+      inset:0;
+      display:none;
+    }
+    #kdxDevRunBtn{
+      margin-top:6px;
+      width:100%;
+      padding:6px;
+      border-radius:7px;
+      border:none;
+      font-size:11px;
+      font-weight:600;
+      cursor:pointer;
+      background:var(--accent,#00f5ff);
+      color:#000;
+      box-shadow:0 0 14px rgba(0,245,255,.45);
+    }
+
+    /* Terminal */
+    #kdxDevTermOut{
+      border-radius:8px;
+      border:1px solid rgba(0,245,255,.24);
+      background:rgba(1,3,10,.98);
+      font-family:monospace;
+      font-size:11px;
+      padding:6px;
+      min-height:120px;
+      max-height:200px;
+      overflow:auto;
+      margin-bottom:4px;
+    }
+    #kdxDevTermIn{
+      width:100%;
+      border-radius:7px;
+      border:1px solid rgba(0,245,255,.4);
+      padding:5px 7px;
+      font-size:11px;
+      background:rgba(2,5,14,.98);
+      color:var(--text,#e4ecff);
+      font-family:monospace;
+    }
+
+    /* Presets */
+    #kdxDevPresetList{
+      list-style:none;
+      padding:0;
+      margin:0;
+      max-height:160px;
+      overflow:auto;
+    }
+    #kdxDevPresetList li{
+      padding:4px 6px;
+      border-radius:5px;
+      background:rgba(0,245,255,.08);
+      margin-bottom:3px;
+      cursor:pointer;
+      font-size:11px;
+    }
+    #kdxDevPresetList li:hover{
+      background:rgba(0,245,255,.18);
+    }
+    #kdxDevPresetSave,
+    #kdxDevExportJson,
+    #kdxDevExportZip{
+      width:100%;
+      padding:6px;
+      border-radius:7px;
+      border:none;
+      font-size:11px;
+      cursor:pointer;
+      margin-top:4px;
+    }
+    #kdxDevPresetSave{
+      background:var(--accent,#00f5ff);
+      color:#000;
+      font-weight:600;
+    }
+    #kdxDevExportJson{
+      background:rgba(7,12,28,1);
+      color:var(--text,#e4ecff);
+      border:1px solid rgba(0,245,255,.36);
+    }
+    #kdxDevExportZip{
+      background:rgba(7,12,28,1);
+      color:var(--text,#e4ecff);
+      border:1px solid rgba(255,255,255,.35);
+    }
+
+    /* Apps */
+    #kdxDevApps{
+      font-size:11px;
+    }
+    #kdxDevApps > div{
+      border-radius:7px;
+      border:1px solid rgba(0,245,255,.22);
+      padding:5px 6px;
+      margin-bottom:6px;
+      background:rgba(255,255,255,.02);
+    }
+
+    /* Perf */
+    #kdxDevPerfInfo{
+      border-radius:8px;
+      border:1px solid rgba(0,245,255,.26);
+      background:rgba(1,3,10,.96);
+      padding:7px;
+      font-size:11px;
+      line-height:1.4;
+    }
+    #kdxDevPerfInfo span{
+      display:block;
+      margin-bottom:2px;
+    }
+  `;
+  document.head.appendChild(style);
+
+  // -------------------------------------------------
+  // 2) Markup do painel (Dash + Dev tabs)
+  // -------------------------------------------------
+  const panel = document.createElement('aside');
+  panel.id = 'kdxDevPanel';
+  panel.innerHTML = `
+    <div id="kdxDevHeader">
+      <div>KDX Panel · v4.0</div>
+      <span id="kdxDevClose">fechar</span>
+    </div>
+
+    <div id="kdxDevTabs">
+      <button class="kdxDevTab active" data-tab="dash">dash</button>
+      <button class="kdxDevTab" data-tab="log">log</button>
+      <button class="kdxDevTab" data-tab="upload">up</button>
+      <button class="kdxDevTab" data-tab="editor">edit</button>
+      <button class="kdxDevTab" data-tab="term">term</button>
+      <button class="kdxDevTab" data-tab="presets">preset</button>
+      <button class="kdxDevTab" data-tab="apps">apps</button>
+      <button class="kdxDevTab" data-tab="perf">perf</button>
+    </div>
+
+    <!-- DASHBOARD -->
+    <div id="kdxDevSection-dash" class="kdxDevSection active">
+      <div id="kdxDashIntro">
+        Painel do portal · visão rápida da sessão, arquétipo, tema e IA.
+      </div>
+      <div id="kdxDashGrid">
+        <div class="kdxDashCard">
+          <div class="kdxDashLabel">assistente</div>
+          <div class="kdxDashValue" id="kdxDashAssistant">—</div>
+          <div class="kdxDashSub" id="kdxDashUser">Você: —</div>
+        </div>
+        <div class="kdxDashCard">
+          <div class="kdxDashLabel">tema & arquétipo</div>
+          <div class="kdxDashValue" id="kdxDashTheme">—</div>
+          <div class="kdxDashSub" id="kdxDashArch">Arquétipo: —</div>
+        </div>
+        <div class="kdxDashCard">
+          <div class="kdxDashLabel">mensagens</div>
+          <div class="kdxDashValue" id="kdxDashMsgs">0</div>
+          <div class="kdxDashSub" id="kdxDashUserMsgs">Você: 0</div>
+        </div>
+        <div class="kdxDashCard">
+          <div class="kdxDashLabel">voz & IA</div>
+          <div class="kdxDashValue" id="kdxDashVoice">default</div>
+          <div class="kdxDashSub" id="kdxDashIa">IA: —</div>
+        </div>
+      </div>
+      <div id="kdxDashActions">
+        <button id="kdxDashThemeBtn">alternar tema</button>
+        <button id="kdxDashCollapseBtn">mostrar/ocultar chat</button>
+      </div>
+    </div>
+
+    <!-- LOG -->
+    <div id="kdxDevSection-log" class="kdxDevSection">
+      <select id="kdxLogFilter">
+        <option value="all">Todos</option>
+        <option value="info">Info</option>
+        <option value="warn">Warn</option>
+        <option value="error">Erro</option>
+        <option value="system">Sistema</option>
+      </select>
+      <div id="kdxDevLog"></div>
+    </div>
+
+    <!-- UPLOAD (PATCHED) -->
+    <div id="kdxDevSection-upload" class="kdxDevSection">
+      <div class="kdxUploadBox">
+        <strong>JSON (vozes / presets)</strong>
+        <input type="file" id="kdxJsonInput" accept=".json" multiple />
+        <div id="kdxJsonList" style="margin-top:8px;font-size:12px;"></div>
+        <div style="margin-top:6px;">
+          <button id="kdxJsonClear" class="kdxDevPresetSave">Limpar JSONs</button>
+        </div>
+      </div>
+
+      <div class="kdxUploadBox">
+        <strong>CSS (estilos)</strong>
+        <input type="file" id="kdxCssInput" accept=".css" multiple />
+        <div id="kdxCssList" style="margin-top:8px;font-size:12px;"></div>
+        <div style="margin-top:6px;">
+          <button id="kdxCssClear" class="kdxDevExportJson">Limpar CSS</button>
+        </div>
+      </div>
+
+      <div class="kdxUploadBox">
+        <strong>JS patch</strong>
+        <input type="file" id="kdxJsInput" accept=".js" multiple />
+        <div id="kdxJsList" style="margin-top:8px;font-size:12px;"></div>
+      </div>
+
+      <small>JSON recente fica em <code>window.KDX_JSON_LAST</code>. Use múltiplos arquivos ou reenvie o mesmo arquivo — aceitamos reuploads.</small>
+    </div>
+
+    <!-- EDITOR -->
+    <div id="kdxDevSection-editor" class="kdxDevSection">
+      <div id="kdxDevEditorWrap">
+        <textarea id="kdxDevEditorText">// KDX Dev v4.0 – escreva JS aqui e clique em Executar.</textarea>
+        <div id="kdxDevEditorMonaco"></div>
+      </div>
+      <button id="kdxDevRunBtn">Executar no contexto da página</button>
+    </div>
+
+    <!-- TERMINAL -->
+    <div id="kdxDevSection-term" class="kdxDevSection">
+      <div id="kdxDevTermOut"></div>
+      <input id="kdxDevTermIn" placeholder='help, clear, fps, blocks, eval 1+1...' />
+    </div>
+
+    <!-- PRESETS -->
+    <div id="kdxDevSection-presets" class="kdxDevSection">
+      <ul id="kdxDevPresetList"></ul>
+      <button id="kdxDevPresetSave">Salvar código atual</button>
+      <button id="kdxDevExportJson">Exportar JSON (logs+presets)</button>
+      <button id="kdxDevExportZip">Exportar ZIP</button>
+    </div>
+
+    <!-- APPS -->
+    <div id="kdxDevSection-apps" class="kdxDevSection">
+      <div id="kdxDevApps"></div>
+    </div>
+
+    <!-- PERF -->
+    <div id="kdxDevSection-perf" class="kdxDevSection">
+      <div id="kdxDevPerfInfo">
+        <span id="kdxPerfFps">FPS: --</span>
+        <span id="kdxPerfMem">Memória: --</span>
+        <span id="kdxPerfTicks">Ticks: --</span>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(panel);
+
+  // -------------------------------------------------
+  // 3) Toggle / Tabs
+  // -------------------------------------------------
+  const closeBtn = document.getElementById('kdxDevClose');
+  function togglePanel(){
+    panel.classList.toggle('open');
+  }
+  if (codeBtn) {
+    codeBtn.addEventListener('click', togglePanel);
+  }
+  if (fallbackBtn){
+    fallbackBtn.addEventListener('click', togglePanel);
+  }
+  closeBtn.addEventListener('click', ()=> panel.classList.remove('open'));
+
+  document.querySelectorAll('.kdxDevTab').forEach(tab=>{
+    tab.addEventListener('click', ()=>{
+      document.querySelectorAll('.kdxDevTab').forEach(t=>t.classList.remove('active'));
+      document.querySelectorAll('.kdxDevSection').forEach(s=>s.classList.remove('active'));
+      tab.classList.add('active');
+      const id = tab.dataset.tab;
+      const sec = document.getElementById('kdxDevSection-'+id);
+      if (sec) sec.classList.add('active');
+    });
+  });
+
+  // -------------------------------------------------
+  // 4) DASHBOARD – leitura de estado do Dual78kChat
+  // -------------------------------------------------
+  const dashAssistant  = document.getElementById('kdxDashAssistant');
+  const dashUser       = document.getElementById('kdxDashUser');
+  const dashTheme      = document.getElementById('kdxDashTheme');
+  const dashArch       = document.getElementById('kdxDashArch');
+  const dashMsgs       = document.getElementById('kdxDashMsgs');
+  const dashUserMsgs   = document.getElementById('kdxDashUserMsgs');
+  const dashVoice      = document.getElementById('kdxDashVoice');
+  const dashIa         = document.getElementById('kdxDashIa');
+  const dashThemeBtn   = document.getElementById('kdxDashThemeBtn');
+  const dashCollapseBtn= document.getElementById('kdxDashCollapseBtn');
+
+  function updateDash(){
+    if (!dashAssistant) return;
+
+    const asstEl = document.getElementById('assistantName');
+    dashAssistant.textContent = asstEl && asstEl.textContent.trim()
+      ? asstEl.textContent.trim()
+      : 'Dual.Infodose';
+
+    let userName = 'Você';
+    try{
+      userName = localStorage.getItem('di_userName') || 'Você';
+    }catch(e){}
+    dashUser.textContent = 'Você: ' + userName;
+
+    const theme = document.documentElement.dataset.theme || 'night';
+    dashTheme.textContent = theme;
+
+    let arch = '—';
+    try{
+      arch = document.body.dataset.arch || localStorage.getItem('ARCHETYPE_ACTIVE') || '—';
+    }catch(e){}
+    dashArch.textContent = 'Arquétipo: ' + arch;
+
+    const blocks = document.querySelectorAll('.response-block');
+    const userBlocks = document.querySelectorAll('.response-block.user-pulse');
+    dashMsgs.textContent = String(blocks.length);
+    dashUserMsgs.textContent = 'Você: ' + String(userBlocks.length);
+
+    let vKey = 'default';
+    try{
+      vKey = localStorage.getItem('infodoseVoiceCurrentKey') || 'default';
+    }catch(e){}
+    dashVoice.textContent = vKey;
+
+    const iaLabel = document.getElementById('iaStatus');
+    if (window.KBLX_BOOT?.id) dashIa.title = 'ID do boot: ' + window.KBLX_BOOT.id;
+    dashIa.textContent = iaLabel && iaLabel.textContent.trim()
+      ? iaLabel.textContent.trim()
+      : 'sem chave ou modelo definido';
+  }
+
+  if (dashThemeBtn){
+    dashThemeBtn.addEventListener('click', ()=>{
+      const cycle = ['night','day','sunset'];
+      const current = document.documentElement.dataset.theme || 'night';
+      const idx = cycle.indexOf(current);
+      const next = cycle[(idx+1+cycle.length)%cycle.length];
+      document.documentElement.dataset.theme = next;
+      try{
+        localStorage.setItem('infodoseTheme', next);
+      }catch(e){}
+      updateDash();
+    });
+  }
+
+  if (dashCollapseBtn){
+    dashCollapseBtn.addEventListener('click', ()=>{
+      const resp = document.getElementById('response');
+      if (!resp) return;
+      resp.classList.toggle('collapsed');
+    });
+  }
+
+  // -------------------------------------------------
+  // 5) LOG + Hook de console
+  // -------------------------------------------------
+  const logBox    = document.getElementById('kdxDevLog');
+  const logFilter = document.getElementById('kdxLogFilter');
+  const logs      = [];
+
+  function appendLog(type, ...msg){
+    logs.push({ type, msg, ts: Date.now() });
+    if (logs.length > 200) logs.shift();
+    if (panel.classList.contains('open')) renderLogs();
+  }
+  function renderLogs(){
+    if (!logBox) return;
+    const f = logFilter.value;
+    logBox.innerHTML = '';
+    logs.forEach(l=>{
+      if (f !== 'all' && f !== l.type) return;
+      const div = document.createElement('div');
+      div.className = 'kdxLog-'+l.type;
+      div.textContent = '['+l.type.toUpperCase()+'] '+l.msg.join(' ');
+      logBox.appendChild(div);
+    });
+    logBox.scrollTop = logBox.scrollHeight;
+  }
+  logFilter.addEventListener('change', renderLogs);
+
+  ['log','info','warn','error'].forEach(type=>{
+    const orig = console[type];
+    console[type] = function(...args){
+      try{ orig.apply(console, args); }catch(e){}
+      appendLog(type, ...args);
+    };
+  });
+  appendLog('system','KDX DevPanel v4.0 iniciado.');
+
+  // -------------------------------------------------
+  // 6) UPLOAD MULTI HANDLERS (PATCH) - JSON / CSS / JS
+  // -------------------------------------------------
+  const jsonInput = document.getElementById('kdxJsonInput');
+  const cssInput  = document.getElementById('kdxCssInput');
+  const jsInput   = document.getElementById('kdxJsInput');
+
+  // persistent lists on window for dev usage
+  window.KDX_JSON_LIST = window.KDX_JSON_LIST || []; // [{name, jsonObj, ts}]
+  window.KDX_CSS_LIST  = window.KDX_CSS_LIST  || []; // [{name, styleEl, ts}]
+  window.KDX_JS_LIST   = window.KDX_JS_LIST   || []; // [{name, scriptEl, ts}]
+
+  function escapeHtml(s){
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  function renderJsonList(){
+    const container = document.getElementById('kdxJsonList');
+    if (!container) return;
+    container.innerHTML = '';
+    if (!window.KDX_JSON_LIST.length){
+      container.textContent = 'Nenhum JSON carregado.';
+      return;
+    }
+    window.KDX_JSON_LIST.forEach((item, idx)=>{
+      const el = document.createElement('div');
+      el.style.display='flex';
+      el.style.justifyContent='space-between';
+      el.style.alignItems='center';
+      el.style.gap='8px';
+      el.style.padding='4px 6px';
+      el.style.borderBottom='1px solid rgba(255,255,255,.04)';
+      el.innerHTML = `<div style="flex:1;font-size:12px">${escapeHtml(item.name)} <span style="opacity:.6;font-size:11px"> · ${new Date(item.ts).toLocaleString()}</span></div>`;
+      const btns = document.createElement('div');
+      const apply = document.createElement('button');
+      apply.textContent = 'Ativar';
+      apply.style.marginRight='6px';
+      apply.onclick = ()=> {
+        // ativa esse config como VOICE_CONFIG (compatível com vários setups)
+        try{
+          // store raw json in localStorage under a safe key
+          localStorage.setItem('infodoseVoiceConfig', JSON.stringify(item.jsonObj));
+          // attempt to pick a current key (first key) to be compatible with existing logic
+          const firstKey = Object.keys(item.jsonObj || {})[0] || 'default';
+          localStorage.setItem('infodoseVoiceCurrentKey', firstKey);
+          // try set global vars if exist in host
+          try{ window.voiceConfig = item.jsonObj; }catch(e){}
+          try{ window.currentVoiceKey = firstKey; }catch(e){}
+          appendLog('system','JSON de voz ativado: ' + item.name);
+        }catch(e){
+          appendLog('error','Erro ao ativar JSON:', e);
+        }
+      };
+      const remove = document.createElement('button');
+      remove.textContent = 'Remover';
+      remove.onclick = ()=> {
+        window.KDX_JSON_LIST.splice(idx,1);
+        renderJsonList();
+        appendLog('info','JSON removido:', item.name);
+      };
+      btns.appendChild(apply);
+      btns.appendChild(remove);
+      el.appendChild(btns);
+      container.appendChild(el);
+    });
+  }
+
+  function renderCssList(){
+    const container = document.getElementById('kdxCssList');
+    if (!container) return;
+    container.innerHTML = '';
+    if (!window.KDX_CSS_LIST.length){
+      container.textContent = 'Nenhum CSS injetado.';
+      return;
+    }
+    window.KDX_CSS_LIST.forEach((item, idx)=>{
+      const el = document.createElement('div');
+      el.style.display='flex';
+      el.style.justifyContent='space-between';
+      el.style.alignItems='center';
+      el.style.padding='4px 6px';
+      el.style.borderBottom='1px solid rgba(255,255,255,.04)';
+      el.innerHTML = `<div style="flex:1;font-size:12px">${escapeHtml(item.name)} <span style="opacity:.6;font-size:11px"> · ${new Date(item.ts).toLocaleString()}</span></div>`;
+      const remove = document.createElement('button');
+      remove.textContent = 'Remover';
+      remove.onclick = ()=> {
+        try{
+          if (item.styleEl && item.styleEl.parentNode) item.styleEl.parentNode.removeChild(item.styleEl);
+        }catch(e){}
+        window.KDX_CSS_LIST.splice(idx,1);
+        renderCssList();
+        appendLog('info','CSS removido:', item.name);
+      };
+      el.appendChild(remove);
+      container.appendChild(el);
+    });
+  }
+
+  function renderJsList(){
+    const container = document.getElementById('kdxJsList');
+    if (!container) return;
+    container.innerHTML = '';
+    if (!window.KDX_JS_LIST.length){
+      container.textContent = 'Nenhum JS injetado.';
+      return;
+    }
+    window.KDX_JS_LIST.forEach((item, idx)=>{
+      const el = document.createElement('div');
+      el.style.display='flex';
+      el.style.justifyContent='space-between';
+      el.style.alignItems='center';
+      el.style.padding='4px 6px';
+      el.style.borderBottom='1px solid rgba(255,255,255,.04)';
+      el.innerHTML = `<div style="flex:1;font-size:12px">${escapeHtml(item.name)} <span style="opacity:.6;font-size:11px"> · ${new Date(item.ts).toLocaleString()}</span></div>`;
+      const remove = document.createElement('button');
+      remove.textContent = 'Remover';
+      remove.onclick = ()=> {
+        try{ if (item.scriptEl && item.scriptEl.parentNode) item.scriptEl.parentNode.removeChild(item.scriptEl); }catch(e){}
+        window.KDX_JS_LIST.splice(idx,1);
+        renderJsList();
+        appendLog('info','JS removido:', item.name);
+      };
+      el.appendChild(remove);
+      container.appendChild(el);
+    });
+  }
+
+  // JSON input (multiple files or sequential)
+  if (jsonInput){
+    jsonInput.addEventListener('change', async e=>{
+      const files = Array.from(e.target.files || []);
+      if (!files.length) return;
+      for (const file of files){
+        try{
+          const txt = await file.text();
+          const json = JSON.parse(txt);
+          window.KDX_JSON_LIST.push({ name: file.name, jsonObj: json, ts: Date.now() });
+          window.KDX_JSON_LAST = json; // mantém compatibilidade com código antigo
+          appendLog('system','JSON carregado: ' + file.name);
+        }catch(err){
+          appendLog('error','JSON inválido:', file.name, err);
+        }
+      }
+      renderJsonList();
+      // permite re-upload do mesmo arquivo
+      jsonInput.value = '';
+    });
+  }
+
+  // CSS input (multiple)
+  if (cssInput){
+    cssInput.addEventListener('change', async e=>{
+      const files = Array.from(e.target.files || []);
+      if (!files.length) return;
+      for (const file of files){
+        try{
+          const css = await file.text();
+          const style = document.createElement('style');
+          style.dataset.kdxCssName = file.name;
+          style.textContent = css;
+          document.head.appendChild(style);
+          window.KDX_CSS_LIST.push({ name: file.name, styleEl: style, ts: Date.now() });
+          appendLog('system','CSS extra injetado: ' + file.name);
+        }catch(err){
+          appendLog('error','Erro injetando CSS:', file.name, err);
+        }
+      }
+      renderCssList();
+      cssInput.value = '';
+    });
+  }
+
+  // JS input (multiple)
+  if (jsInput){
+    jsInput.addEventListener('change', async e=>{
+      const files = Array.from(e.target.files || []);
+      if (!files.length) return;
+      for (const file of files){
+        try{
+          const js = await file.text();
+          const s = document.createElement('script');
+          s.dataset.kdxJsName = file.name;
+          s.textContent = js;
+          document.head.appendChild(s);
+          window.KDX_JS_LIST.push({ name: file.name, scriptEl: s, ts: Date.now() });
+          appendLog('system','JS patch injetado: ' + file.name);
+        }catch(err){
+          appendLog('error','Erro injetando JS:', file.name, err);
+        }
+      }
+      renderJsList();
+      jsInput.value = '';
+    });
+  }
+// --- Persistência (localStorage) ---
+const CSS_STORAGE_KEY = 'KDX_NEBULA_CSS_v1';
+
+function saveCssListToLocalStorage(){
+  try{
+    const serial = window.KDX_CSS_LIST.map(item => ({ name: item.name, css: item.styleEl ? item.styleEl.textContent : '', ts: item.ts }));
+    localStorage.setItem(CSS_STORAGE_KEY, JSON.stringify(serial));
+    appendLog('system','KDX CSS salvo em localStorage ('+serial.length+' itens)');
+  }catch(e){
+    appendLog('error','Erro salvando CSS em localStorage:', e);
+  }
+}
+
+function loadCssListFromLocalStorage(){
+  try{
+    const raw = localStorage.getItem(CSS_STORAGE_KEY);
+    if (!raw) return;
+    const arr = JSON.parse(raw);
+    arr.forEach(it=>{
+      try{
+        const style = document.createElement('style');
+        style.dataset.kdxCssName = it.name;
+        style.textContent = it.css || '';
+        document.head.appendChild(style);
+        window.KDX_CSS_LIST.push({ name: it.name, styleEl: style, ts: it.ts || Date.now() });
+      }catch(e){
+        appendLog('warn','Falha ao reinjetar CSS:', it.name, e);
+      }
+    });
+    appendLog('system','KDX CSS carregado do localStorage ('+(arr.length||0)+' itens)');
+  }catch(e){
+    appendLog('warn','Erro lendo CSS do localStorage:', e);
+  }
+}
+  // Clear buttons
+  const jsonClearBtn = document.getElementById('kdxJsonClear');
+  if (jsonClearBtn) jsonClearBtn.addEventListener('click', ()=>{
+    window.KDX_JSON_LIST = [];
+    window.KDX_JSON_LAST = null;
+    // Also clear stored infodose voice config keys (non-destructive if keys not present)
+    try{ localStorage.removeItem('infodoseVoiceConfig'); localStorage.removeItem('infodoseVoiceCurrentKey'); }catch(e){}
+    renderJsonList();
+    appendLog('info','Lista de JSONs limpa.');
+  });
+
+  const cssClearBtn = document.getElementById('kdxCssClear');
+  if (cssClearBtn) cssClearBtn.addEventListener('click', ()=>{
+    // remove style elements
+    (window.KDX_CSS_LIST || []).forEach(item=>{
+      try{ if (item.styleEl && item.styleEl.parentNode) item.styleEl.parentNode.removeChild(item.styleEl); }catch(e){}
+    });
+    window.KDX_CSS_LIST = [];
+    renderCssList();
+    appendLog('info','Lista de CSS limpa.');
+  });
+
+  // Inicializa renderizações (caso já existam)
+ // ao inicializar a página
+// Nenhum CSS salvo é reinjetado automaticamente.
+renderJsonList();
+renderCssList();
+renderJsList();
+
+  // -------------------------------------------------
+  // 7) Editor + Monaco opcional
+  // -------------------------------------------------
+  const editorText   = document.getElementById('kdxDevEditorText');
+  const monacoSlot   = document.getElementById('kdxDevEditorMonaco');
+  const runBtn       = document.getElementById('kdxDevRunBtn');
+  let monacoEditor   = null;
+  let monacoLoaded   = false;
+
+  function getEditorCode(){
+    if (monacoEditor) return monacoEditor.getValue();
+    return editorText.value;
+  }
+
+  function ensureMonaco(cb){
+    if (monacoLoaded && window.monaco && monacoEditor) return cb && cb();
+    if (window.monaco && window.require){
+      monacoLoaded = true;
+      return createMonaco(cb);
+    }
+    const exist = document.querySelector('script[data-kdx-monaco-loader]');
+    if (exist){
+      exist.addEventListener('load', ()=> bootMonaco(cb));
+      return;
+    }
+    const s = document.createElement('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.52.0/min/vs/loader.min.js';
+    s.dataset.kdxMonacoLoader = '1';
+    s.onload = ()=> bootMonaco(cb);
+    document.head.appendChild(s);
+  }
+
+  function bootMonaco(cb){
+    if (!window.require) return;
+    window.require.config({
+      paths:{ 'vs':'https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.52.0/min/vs' }
+    });
+    window.require(['vs/editor/editor.main'], function(){
+      monacoLoaded = true;
+      createMonaco(cb);
+    });
+  }
+
+  function createMonaco(cb){
+    if (!window.monaco || monacoEditor) return cb && cb();
+    monacoSlot.style.display = 'block';
+    editorText.style.display = 'none';
+    monacoEditor = window.monaco.editor.create(monacoSlot,{
+      value: editorText.value || '// DevPanel Monaco conectado.',
+      language:'javascript',
+      theme:'vs-dark',
+      automaticLayout:true,
+      minimap:{enabled:false},
+      fontSize:12
+    });
+    appendLog('system','Monaco carregado.');
+    if (cb) cb();
+  }
+
+  runBtn.addEventListener('click', ()=>{
+    const code = getEditorCode();
+    try{
+      const result = eval(code);
+      appendLog('info','Resultado:', result);
+    }catch(err){
+      appendLog('error','Erro ao executar código:', err);
+    }
+  });
+
+  // Opcional: carrega Monaco depois de alguns segundos
+  // Nébula: editor local; não carrega Monaco do CDN.
+
+  // -------------------------------------------------
+  // 8) Terminal
+  // -------------------------------------------------
+  const termOut = document.getElementById('kdxDevTermOut');
+  const termIn  = document.getElementById('kdxDevTermIn');
+  const termHistory = [];
+  let termIndex     = -1;
+
+  function termPrint(prefix, text){
+    const line = document.createElement('div');
+    line.textContent = prefix + ' ' + text;
+    termOut.appendChild(line);
+    termOut.scrollTop = termOut.scrollHeight;
+  }
+
+  termPrint('>','Terminal KDX v4.0. Comandos: help');
+
+  function handleCommand(cmd){
+    if (cmd === 'help'){
+      termPrint('>','help, clear, fps, blocks, eval <js>');
+      return;
+    }
+    if (cmd === 'clear'){
+      termOut.innerHTML = '';
+      return;
+    }
+    if (cmd === 'fps'){
+      termPrint('>','FPS: '+lastFps);
+      return;
+    }
+    if (cmd === 'blocks'){
+      const blocks = document.querySelectorAll('.response-block');
+      termPrint('>','response-blocks: '+blocks.length);
+      blocks.forEach((b,i)=>{
+        termPrint('>','#'+i+' '+(b.dataset.archetype||'sem archetype'));
+      });
+      return;
+    }
+    if (cmd.startsWith('eval ')){
+      const js = cmd.slice(5);
+      try{
+        const res = eval(js);
+        termPrint('>','=> '+String(res));
+      }catch(err){
+        termPrint('>','Erro: '+err);
+      }
+      return;
+    }
+    try{
+      const res = eval(cmd);
+      termPrint('>','=> '+String(res));
+    }catch(err){
+      termPrint('>','(erro: '+err+')');
+    }
+  }
+
+  termIn.addEventListener('keydown', e=>{
+    if (e.key === 'Enter'){
+      e.preventDefault();
+      const cmd = termIn.value.trim();
+      if (!cmd) return;
+      termHistory.push(cmd);
+      termIndex = termHistory.length;
+      termPrint('$', cmd);
+      termIn.value = '';
+      handleCommand(cmd);
+    } else if (e.key === 'ArrowUp'){
+      if (!termHistory.length) return;
+      termIndex = Math.max(0, termIndex-1);
+      termIn.value = termHistory[termIndex] || '';
+    } else if (e.key === 'ArrowDown'){
+      if (!termHistory.length) return;
+      termIndex = Math.min(termHistory.length, termIndex+1);
+      termIn.value = termHistory[termIndex] || '';
+    }
+  });
+
+  // -------------------------------------------------
+  // 9) Presets + Export JSON/ZIP
+  // -------------------------------------------------
+  const presetList   = document.getElementById('kdxDevPresetList');
+  const presetSave   = document.getElementById('kdxDevPresetSave');
+  const exportJson   = document.getElementById('kdxDevExportJson');
+  const exportZip    = document.getElementById('kdxDevExportZip');
+
+  function loadPresets(){
+    const store = JSON.parse(localStorage.getItem('KDX_PRESETS') || '{}');
+    presetList.innerHTML = '';
+    Object.entries(store).forEach(([name, code])=>{
+      const li = document.createElement('li');
+      li.textContent = name;
+      li.addEventListener('click', ()=>{
+        if (monacoEditor) monacoEditor.setValue(code);
+        else editorText.value = code;
+        appendLog('system','Preset carregado: '+name);
+      });
+      presetList.appendChild(li);
+    });
+  }
+  loadPresets();
+
+  presetSave.addEventListener('click', ()=>{
+    const name = 'Preset-'+new Date().toISOString();
+    const code = getEditorCode();
+    const store = JSON.parse(localStorage.getItem('KDX_PRESETS') || '{}');
+    store[name] = code;
+    localStorage.setItem('KDX_PRESETS', JSON.stringify(store));
+    loadPresets();
+    appendLog('system','Preset salvo: '+name);
+  });
+
+  function downloadBlob(name, blob){
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  exportJson.addEventListener('click', ()=>{
+    const data = {
+      logs,
+      presets: JSON.parse(localStorage.getItem('KDX_PRESETS') || '{}'),
+      jsonLast: window.KDX_JSON_LAST || null,
+      kdx_json_list: window.KDX_JSON_LIST || [],
+      kdx_css_list: (window.KDX_CSS_LIST || []).map(i=>({name:i.name, ts:i.ts})),
+      kdx_js_list: (window.KDX_JS_LIST || []).map(i=>({name:i.name, ts:i.ts}))
+    };
+    const blob = new Blob([JSON.stringify(data,null,2)], {type:'application/json'});
+    downloadBlob('kdx-devpanel-export.json', blob);
+    appendLog('system','Export JSON gerado.');
+  });
+
+  function ensureJSZip(cb){
+    if (window.JSZip) return cb && cb();
+    const exist = document.querySelector('script[data-kdx-jszip]');
+    if (exist){
+      exist.addEventListener('load', ()=> cb && cb());
+      return;
+    }
+    const s = document.createElement('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
+    s.dataset.kdxJszip = '1';
+    s.onload = ()=> cb && cb();
+    document.head.appendChild(s);
+  }
+
+  exportZip.addEventListener('click', ()=>{
+    ensureJSZip(()=>{
+      if (!window.JSZip){
+        appendLog('error','JSZip não carregou, usando JSON mesmo.');
+        exportJson.click();
+        return;
+      }
+      const zip = new window.JSZip();
+      zip.file('logs.json', JSON.stringify(logs,null,2));
+      zip.file('presets.json', localStorage.getItem('KDX_PRESETS') || '{}');
+      if (window.KDX_JSON_LAST){
+        zip.file('json_last.json', JSON.stringify(window.KDX_JSON_LAST,null,2));
+      }
+      zip.generateAsync({type:'blob'}).then(blob=>{
+        downloadBlob('kdx-devpanel-bundle.zip', blob);
+        appendLog('system','ZIP exportado.');
+      });
+    });
+  });
+
+  // -------------------------------------------------
+  // 10) API de mini-apps + Inspector DualChat
+  // -------------------------------------------------
+  const appsBox = document.getElementById('kdxDevApps');
+  window.KDX = window.KDX || {};
+  window.KDX.registerPanel = function(name, html, fn){
+    const box = document.createElement('div');
+    box.innerHTML = '<strong>'+name+'</strong><div style="margin-top:4px;">'+html+'</div>';
+    appsBox.appendChild(box);
+    if (typeof fn === 'function') fn(box);
+    appendLog('system','Mini-app registrado: '+name);
+  };
+
+  // Inspector de .response-block
+  window.KDX.registerPanel(
+    'Inspector DualChat',
+    '<button data-kdx="scan" style="font-size:10px;padding:4px 6px;border-radius:6px;border:1px solid rgba(0,245,255,.4);background:transparent;color:inherit;width:100%;margin-top:3px;">Scan blocks</button><div data-kdx="list" style="margin-top:4px;max-height:150px;overflow:auto;"></div>',
+    box=>{
+      const btn  = box.querySelector('[data-kdx="scan"]');
+      const list = box.querySelector('[data-kdx="list"]');
+      btn.addEventListener('click', ()=>{
+        const blocks = Array.from(document.querySelectorAll('.response-block'));
+        list.innerHTML = '';
+        if (!blocks.length){
+          list.textContent = 'Nenhum .response-block encontrado.';
+          return;
+        }
+        blocks.forEach((b,i)=>{
+          const bt = document.createElement('button');
+          bt.textContent = '#'+i+' · '+(b.dataset.archetype || 'sem arquétipo');
+          bt.style.display = 'block';
+          bt.style.width = '100%';
+          bt.style.fontSize = '10px';
+          bt.style.marginBottom = '3px';
+          bt.style.borderRadius = '6px';
+          bt.style.border = '1px solid rgba(0,245,255,.3)';
+          bt.style.background = 'rgba(0,245,255,.08)';
+          bt.addEventListener('click', ()=>{
+            b.scrollIntoView({behavior:'smooth', block:'center'});
+            b.style.outline = '2px solid var(--accent,#00f5ff)';
+            setTimeout(()=> b.style.outline = '', 1400);
+            appendLog('info','Inspect bloco #'+i, (b.innerText||'').slice(0,120));
+          });
+          list.appendChild(bt);
+        });
+      });
+    }
+  );
+
+  // -------------------------------------------------
+  // 11) Perf HUD + loop que também atualiza o Dash
+  // -------------------------------------------------
+  const perfFps   = document.getElementById('kdxPerfFps');
+  const perfMem   = document.getElementById('kdxPerfMem');
+  const perfTicks = document.getElementById('kdxPerfTicks');
+
+  let lastFps = 0;
+  let frames  = 0;
+  let lastT   = performance.now();
+  let ticks   = 0;
+
+  function loop(ts){
+    frames++;
+    ticks++;
+    const dt = ts - lastT;
+    if (dt >= 1000){
+      lastFps = Math.round(frames * 1000 / dt);
+      frames  = 0;
+      lastT   = ts;
+      if (perfFps)   perfFps.textContent   = 'FPS: '+lastFps;
+      if (perfTicks) perfTicks.textContent = 'Ticks: '+ticks;
+      if (perfMem){
+        if (performance && performance.memory){
+          const m = performance.memory;
+          const used = (m.usedJSHeapSize / 1048576).toFixed(1);
+          const total = (m.totalJSHeapSize / 1048576).toFixed(1);
+          perfMem.textContent = 'Memória: '+used+' / '+total+' MB';
+        } else {
+          perfMem.textContent = 'Memória: API não disponível';
+        }
+      }
+      // Atualiza o Dashboard 1x por segundo
+      if (panel.classList.contains('open')) updateDash();
+    }
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+})();
+
+</script>
+<script data-nebula-source="KBllX_ASCII_BOOT.js">
+(() => {
+window.KBLX_PROFILE = '7-9';
+// modules/KBLX_ASCII_BOOT.js
+// KOBLLUX :: ASCII BOOT MODULE
+// Perfis: 7-8 | 7-9
+
+const KBLX_ASCII_BOOT_VERSION = '7.9.78K';
+
+const KBLX_BOOT_PROFILES = {
+  '7-8': {
+    label: 'MAIN-0 7-8',
+    hash: '1778•78K',
+    tag: 'inline-7-8',
+    signal: 'KAOS 6-0 :: RHEA IN 7-8',
+  },
+  '7-9': {
+    label: 'MAIN-0 7-9',
+    hash: '1778•78K',
+    tag: 'inline-7-9',
+    signal: 'KAOS 6-0 :: RHEA IN 7-9',
+  },
+};
+
+function buildAscii(profile) {
+  const title = profile.label;
+  const signal = profile.signal;
+  const tag = profile.tag;
+
+  return `
+
+██╗  ██╗ ██████╗ ██████╗ ██╗     ██╗     ██╗   ██╗██╗  ██╗
+██║ ██╔╝██╔═══██╗██╔══██╗██║     ██║     ██║   ██║╚██╗██╔╝
+█████╔╝ ██║   ██║██████╔╝██║     ██║     ██║   ██║ ╚███╔╝
+██╔═██╗ ██║   ██║██╔══██╗██║     ██║     ██║   ██║ ██╔██╗
+██║  ██╗╚██████╔╝██████╔╝███████╗███████╗╚██████╔╝██╔╝ ██╗
+╚═╝  ╚═╝ ╚═════╝ ╚═════╝ ╚══════╝╚══════╝ ╚═════╝ ╚═╝  ╚═╝
+
+╔══════════════════════════════════════════════════╗
+║ KOBLLUX :: ${title.padEnd(34)}║
+║ HASH :: ${profile.hash.padEnd(40)}║
+║ TAG  :: ${tag.padEnd(42)}║
+║ SIG  :: ${signal.padEnd(42)}║
+╚══════════════════════════════════════════════════╝
+
+            ◉
+         ◉  |  ◉
+      ◉──── 78K ────◉
+         ◉  |  ◉
+            ◉
+`;
+}
+
+function bootKBLX(version = '7-8', opts = {}) {
+  const profile = KBLX_BOOT_PROFILES[version] || KBLX_BOOT_PROFILES['7-8'];
+
+  if (!opts.force && window.__KBLX_ASCII_BOOT_ACTIVE__ === profile.tag) {
+    console.log(`[78K] boot skipped -> ${profile.tag} already active`);
+    return profile;
+  }
+
+  window.__KBLX_ASCII_BOOT_ACTIVE__ = profile.tag;
+
+  //if (opts.clear !== false) console.clear();
+
+  console.group(`[KOBLLUX] ASCII BOOT :: ${profile.label}`);
+
+  console.log(buildAscii(profile));
+
+  console.log(
+    `[78K] connected :: ${profile.label} :: ${profile.hash} :: ${profile.tag}`
+  );
+
+  console.log(`[78K] signal :: ${profile.signal}`);
+  console.log(`[78K] app    :: generated.app`);
+  console.log(`[78K] mode   :: ${version}`);
+  console.log(`[78K] status :: online`);
+
+  console.log(`
+[00] init  :: ok
+[01] core  :: ok
+[02] sync  :: ok - view pending
+[03] motor :: ready
+[04] dock  :: ready
+[05] orb   :: ready
+[06] arch  :: ready
+[07] flow  :: live
+`);
+
+  console.groupEnd();
+
+  window.KBLX_BOOT = {
+    version: KBLX_ASCII_BOOT_VERSION,
+    profile: version,
+    hash: profile.hash,
+    tag: profile.tag,
+    signal: profile.signal,
+    ts: 1778715871351,
+    id: '348fab2c-a5ef-4d12-8e5b-3fde8577db6a',
+    meta: { app: 'generated.app' },
+  };
+
+  return profile;
+}
+
+function bootKBLX78() {
+  return bootKBLX('7-8');
+}
+
+function bootKBLX79() {
+  return bootKBLX('7-9');
+}
+
+const AUTO_PROFILE = window.KBLX_PROFILE || '7-8';
+bootKBLX(AUTO_PROFILE);
+
+})();
+</script>
+<style data-nebula-inline-labels>
+
+#nebulaSliceDialog #nsCopy .ns-tagged-line {
+  display: block;
+  border: 0 !important;
+  background: none !important;
+  box-shadow: none !important;
+  padding: 0;
+  white-space: normal;
+  overflow: visible;
+}
+#nebulaSliceDialog #nsCopy li.ns-tagged-line { display: list-item; }
+#nebulaSliceDialog #nsCopy .ns-bracket-pill {
+  display: inline !important;
+  box-sizing: border-box;
+  vertical-align: .11em;
+  font-family: inherit;
+  font-size: max(11px, .59em) !important;
+  font-weight: 650;
+  line-height: inherit;
+  letter-spacing: .018em;
+  white-space: nowrap;
+  padding: .09em .38em;
+  margin-inline: 0 .1em;
+  color: var(--ns-ink) !important;
+  background: color-mix(in srgb, var(--ns-accent) 11%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--ns-accent) 29%, transparent) !important;
+  border-radius: 999px;
+  box-shadow: none !important;
+  text-shadow: none;
+  cursor: inherit;
+  user-select: text;
+}
+</style>
+<style data-nebula-reading-densities>
+
+#nebulaSliceDialog #nsDensity {
+  min-width: 38px;
+  color: var(--ns-ink);
+}
+#nebulaSliceDialog:not([data-read-density="classic"]) #nsDensity { color: var(--ns-accent) !important; }
+#nebulaSliceDialog[data-read-density="immersive"] #nsCopy.ns-monada-copy {
+  font-size: clamp(18px, 4.9vw, 26px);
+  line-height: 1.6;
+}
+#nebulaSliceDialog[data-read-density="compact"] #nsCopy {
+  font-size: clamp(15px, 3.8vw, 19px) !important;
+  line-height: 1.45;
+}
+#nebulaSliceDialog[data-read-density="compact"] .ns-monada-page { gap: .55rem; }
+#nebulaSliceDialog[data-read-density="compact"] .ns-monada-block { padding-block: .6rem; }
+#libCard #nebulaVaultList .nv-doc-card { display: block; padding: .8rem; }
+#libCard #nebulaVaultList .nv-doc-card .meta { min-width: 0; }
+#libCard #nebulaVaultList .nv-doc-actions { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .45rem; }
 </style>
 </body></html>
 
