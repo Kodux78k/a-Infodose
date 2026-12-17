@@ -10716,7 +10716,8 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
       <input type="range" id="nebulaDeckRange" min="1" max="1" value="1" step="1" aria-label="Ir para slide" disabled>
       <div id="nebulaDeckBody" tabindex="0" aria-label="Conteúdo do slide"></div>
       <div id="nebulaDeckResize" class="resize-handle" role="separator" aria-orientation="horizontal"
-           aria-label="Altura dos Slides" aria-controls="nebulaDeckBody" tabindex="0"></div>
+           aria-label="Redimensionar Slides" aria-description="Use as setas verticais para altura e as laterais para largura"
+           aria-controls="nebulaDeckBody" tabindex="0" title="Arraste para ajustar largura e altura"></div>
     </section>
     <div id="nebulaSonetoStatus" role="status" aria-live="polite"></div>
     <div class="player" id="playerDock">
@@ -18422,8 +18423,10 @@ body:has(#nebulaSliceDialog[open]) #nebulaDeck { visibility: hidden; }
 </script>
 
 <style data-nebula-deck-resize>
-/* Session Window local dos Slides: só a altura é redimensionável. */
+/* Session Window local dos Slides: largura e altura independem do texto. */
 #nebulaDeck.session-window {
+  inline-size: clamp(min(232px, 100%), var(--nebula-deck-width, 100%), 100%);
+  margin-inline: 0 auto;
   height: clamp(min(240px, 72dvh), var(--nebula-deck-height, 54dvh), 82dvh);
   min-block-size: 0;
   flex: 0 0 auto;
@@ -18454,10 +18457,11 @@ body:has(#nebulaSliceDialog[open]) #nebulaDeck { visibility: hidden; }
   block-size: 36px;
   padding: 0 8px 7px 0;
   touch-action: none;
-  cursor: ns-resize;
+  cursor: nwse-resize;
   user-select: none;
   -webkit-user-select: none;
 }
+#nebulaDeckCount { min-inline-size: 0; overflow-wrap: anywhere; }
 #nebulaDeckResize { scroll-margin-block-end: var(--nebula-dock-clearance, 0px); }
 #nebulaDeckResize::before {
   content: "";
@@ -18484,31 +18488,48 @@ body:has(#nebulaSliceDialog[open]) #nebulaDeck { visibility: hidden; }
   function sync() {
     const min = Math.floor(Math.min(240, innerHeight * .72));
     const max = Math.max(min, Math.floor(innerHeight * .82));
-    const measured = panel.getBoundingClientRect().height || innerHeight * .54;
+    const box = panel.getBoundingClientRect();
+    const parentStyle = getComputedStyle(panel.parentElement);
+    const maxWidth = Math.max(1, panel.parentElement.clientWidth
+      - (parseFloat(parentStyle.paddingLeft) || 0) - (parseFloat(parentStyle.paddingRight) || 0));
+    const minWidth = Math.min(232, maxWidth);
+    const width = Math.min(maxWidth, Math.max(minWidth, box.width || maxWidth));
+    const measured = box.height || innerHeight * .54;
     const value = Math.min(max, Math.max(min, Math.round(measured)));
     handle.setAttribute('aria-valuemin', min);
     handle.setAttribute('aria-valuemax', max);
     handle.setAttribute('aria-valuenow', value);
-    handle.setAttribute('aria-valuetext', value + ' pixels');
-    return {min, max, value};
+    handle.setAttribute('aria-valuetext', Math.round(width) + ' pixels de largura por ' + value + ' de altura');
+    return {min, max, value, minWidth, maxWidth, width};
   }
 
-  function setHeight(height) {
-    const {min, max} = sync();
-    panel.style.setProperty('--nebula-deck-height', Math.min(max, Math.max(min, Math.round(height))) + 'px');
+  function setSize(width, height) {
+    const {min, max, minWidth, maxWidth} = sync();
+    if (width != null) {
+      const next = Math.min(maxWidth, Math.max(minWidth, Math.round(width)));
+      panel.style.setProperty('--nebula-deck-width', next >= maxWidth - 1 ? '100%' : next + 'px');
+    }
+    if (height != null) {
+      panel.style.setProperty('--nebula-deck-height', Math.min(max, Math.max(min, Math.round(height))) + 'px');
+    }
     sync();
   }
 
   handle.addEventListener('pointerdown', event => {
     if (!event.isPrimary || event.button !== 0) return;
-    drag = {id:event.pointerId, y:event.clientY, height:panel.getBoundingClientRect().height};
+    const box = panel.getBoundingClientRect();
+    drag = {id:event.pointerId, x:event.clientX, y:event.clientY, width:box.width, height:box.height};
     handle.setPointerCapture(event.pointerId);
     handle.setAttribute('data-dragging', '');
     event.preventDefault();
   });
   handle.addEventListener('pointermove', event => {
     if (!drag || drag.id !== event.pointerId) return;
-    setHeight(drag.height + event.clientY - drag.y);
+    const dx = event.clientX - drag.x;
+    const dy = event.clientY - drag.y;
+    drag.resizeX ||= Math.abs(dx) >= 3;
+    drag.resizeY ||= Math.abs(dy) >= 3;
+    setSize(drag.resizeX ? drag.width + dx : null, drag.resizeY ? drag.height + dy : null);
   });
   function end(event) {
     if (!drag || drag.id !== event.pointerId) return;
@@ -18519,12 +18540,16 @@ body:has(#nebulaSliceDialog[open]) #nebulaDeck { visibility: hidden; }
   for (const event of ['pointerup','pointercancel','lostpointercapture']) handle.addEventListener(event, end);
 
   handle.addEventListener('keydown', event => {
-    const {min, max, value} = sync();
+    const {min, max, value, width} = sync();
     const step = event.shiftKey ? 48 : 16;
     const heights = {ArrowUp:value - step, ArrowDown:value + step, Home:min, End:max};
-    if (!Object.hasOwn(heights,event.key)) return;
-    event.preventDefault();
-    setHeight(heights[event.key]);
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault();
+      setSize(width + (event.key === 'ArrowLeft' ? -step : step), null);
+    } else if (Object.hasOwn(heights,event.key)) {
+      event.preventDefault();
+      setSize(null, heights[event.key]);
+    }
   });
   function dockTop() {
     if (!player || getComputedStyle(player).position !== 'fixed' || !player.getClientRects().length) return innerHeight;
