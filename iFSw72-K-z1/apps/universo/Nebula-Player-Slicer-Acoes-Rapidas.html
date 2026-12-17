@@ -10393,6 +10393,30 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
   window.NebulaIOR = {convert};
 })();
 </script>
+<script data-78np-ior-kards>
+/* 78NP: a ortografia â€” é visual, só no modo Kard Mônada. */
+(() => {
+  const originals = new WeakMap();
+  const speakable = 'p,h1,h2,h3,h4,h5,h6,li,blockquote,.callout,.tb-pair';
+  const skip = 'a,button,pre,code,kbd,samp,script,style,[data-tts-ignore]:not(html),.chip,.chip-btn,.ns-inline-pill,.ns-bracket-pill,.kv-key';
+
+  function render(root, isCopy) {
+    if (isCopy) return;
+    originals.set(root, root.innerText);
+    for (const el of root.querySelectorAll(speakable)) originals.set(el, el.innerText);
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (node.parentElement.closest(skip)) continue;
+      node.data = window.NebulaIOR.convert(node.data);
+    }
+  }
+
+  function originalText(element) {
+    return originals.get(element) ?? element.innerText ?? element.textContent ?? '';
+  }
+  window.NebulaMonadaIOR = {render, originalText};
+})();
+</script>
 <style>
 #nebulaShelfTabs { display:flex; flex-wrap:wrap; gap:6px; align-items:center; justify-content:center; margin-block:8px; }
 .nebula-pill-recovery {
@@ -10488,7 +10512,7 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
   --beauty-question-radius: 14px;
   --beauty-question-bg: color-mix(in srgb, var(--ns-ink, currentColor) 5%, transparent);
 }
-:is(#nebulaSliceDialog #nsCopy, #nebulaDeckBody, #nebulaSarauTrack .sarau-preview, [data-score-text]).beauty-content .beauty-question {
+:is(#nebulaSliceDialog #nsCopy, #nebulaDeckBody, #nebulaSarauTrack .sarau-preview, #nebulaVaultList .nv-beauty-preview, [data-score-text]).beauty-content .beauty-question {
   display: block;
   min-inline-size: 0;
   padding: .75em 1em;
@@ -10743,7 +10767,7 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
       <span class="ns-count" id="nsCount">NÉBULA · SLICE</span>
       <h2 id="nsTitle">Leitura em tela cheia</h2>
     </div>
-    <button type="button" id="nsMode" aria-pressed="true" title="Alternar modo Kards" aria-label="Modo Kards"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none"><rect x="7" y="3" width="10" height="18" rx="5" stroke="currentColor" stroke-width="1.6"/><path d="M7.5 12h9v4.5a4.5 4.5 0 1 1-9 0z" fill="currentColor" opacity=".62"/><path d="M10 8v1" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"/></svg></button>
+    <button type="button" id="nsMode" class="nebula-monada-pill" aria-pressed="false" title="Expandir Mônada" aria-label="Expandir Mônada"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none"><rect x="7" y="3" width="10" height="18" rx="5" stroke="currentColor" stroke-width="1.6"/><path d="M7.5 12h9v4.5a4.5 4.5 0 1 1-9 0z" fill="currentColor" opacity=".62"/><path d="M10 8v1" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"/></svg></button>
     <button type="button" data-nebula-soneto-button data-tts-ignore title="Tocar trilha Soneto do texto" aria-label="Tocar trilha Soneto do texto" aria-pressed="false">♪</button>
     <button type="button" id="nsDensity" title="Alternar leitura compacta e imersiva" aria-label="Leitura compacta" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h11"/></svg></button>
     <button type="button" data-nebula-copy aria-label="Copiar texto do slide" title="Copiar texto do slide" data-tts-ignore><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button>
@@ -10781,7 +10805,6 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
     <div class="ns-copy" id="nsCopy"></div>
   </article>
   <nav class="ns-controls" aria-label="Controles da leitura em tela cheia">
-    <aside id="nsNarrating" aria-label="Trecho em narração" hidden></aside>
     <div id="nsAudioNotice" role="status" aria-live="polite" style="flex:0 0 100%;text-align:center"></div>
     <input type="range" id="nsProgress" min="1" max="1" step="1" value="1" aria-label="Ir para bloco" aria-valuetext="Sem blocos" disabled>
     <button type="button" id="nsPrev" title="Trecho anterior" aria-label="Trecho anterior" ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14m12-14-10 7 10 7z"/></svg></button>
@@ -11767,8 +11790,15 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
       meta.append(title, info);
       head.append(icon, meta);
       row.append(head);
-      const excerpt = doc.text.replace(/^\s{0,3}#{1,6}\s+/gm, '').replace(/\s+/g, ' ').trim();
-      if (excerpt) row.append(vaultNode('div', 'item-snippet', excerpt.slice(0, 138)));
+      if (doc.text.trim()) {
+        const preview = renderBeautyKards(beautyExcerpt(doc.text), {
+          already: / · (?:â€”|IOR)\.md$/i.test(doc.name)
+        });
+        preview.classList.add('nv-beauty-preview');
+        preview.tabIndex = 0;
+        preview.setAttribute('aria-label', 'Prévia de ' + doc.name);
+        row.append(preview);
+      }
       const actions = vaultNode('div', 'nv-doc-actions');
       const read = vaultButton('Ler', async () => {
         read.disabled = true;
@@ -12345,14 +12375,13 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
   // Um documento e uma voz. O leitor em tela cheia acompanha o motor existente.
   const sliceDialog = document.getElementById('nebulaSliceDialog');
   const sliceUi = Object.fromEntries(
-    ['Title','Count','Stage','Copy','Progress','Prev','Play','Next','Original','Close','Mode','Narrating']
+    ['Title','Count','Stage','Copy','Progress','Prev','Play','Next','Original','Close']
       .map(key => [key, document.getElementById('ns' + key)])
   );
   let sliceMap = [];
   let liveSlice = null;
   let displayedSlices = null;
   let sliceViewIndex = -1;
-  let monadaMode = true;
   const density = document.getElementById('nsDensity');
   const layouts = [
     ['compact', 'Compacto'],
@@ -12437,7 +12466,7 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
     const value = JSON.stringify({
       id: current.id, paragraph: current.idx,
       slicePart: liveSlice?.paragraph === current.idx ? liveSlice.index : 0,
-      preview: open, kards: monadaMode, density: sliceDialog.dataset.readDensity,
+      preview: open, density: sliceDialog.dataset.readDensity,
       top: open ? sliceUi.Stage.scrollTop : 0
     });
     if (value === lastSnapshot) return;
@@ -12487,7 +12516,7 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
       if (saved.preview && sliceMap.length) {
         const level = layouts.findIndex(([key]) => key === saved.density);
         if (level >= 0) setReadingDensity(level);
-        await openSliceReader({ restore: true, kards: saved.kards !== false });
+        await openSliceReader();
         if (sliceDialog.open) sliceUi.Stage.scrollTop = Math.max(0, Number(saved.top) || 0);
       }
     } catch (error) {
@@ -12514,15 +12543,6 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
     saveLast();
   });
 
-  sliceUi.Mode.addEventListener('click', () => {
-    const position = captureReadingPosition();
-    monadaMode = !monadaMode;
-    sliceUi.Mode.setAttribute('aria-pressed', String(monadaMode));
-    sliceUi.Mode.setAttribute('aria-label', monadaMode ? 'Visual: em pilha (Kards)' : 'Visual: sem pilha');
-    displayedSlices = null;
-    paintSlice(position);
-    saveLast();
-  });
 
 
   // Este painel usa o documento aberto e o mesmo índice do Slice.
@@ -12575,16 +12595,13 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
       deckArch.textContent = '';
       return;
     }
-    const style = String(monadaMode) + sliceDialog.dataset.readDensity;
+    const style = sliceDialog.dataset.readDensity;
     if (lastDeckPage === page && lastDeckStyle === style) return;
     lastDeckStyle = style;
     lastDeckPage = page;
     const text = page.source ?? page.spoken ?? '';
-    if (monadaMode) deckBody.replaceChildren(window.NebulaMonada.render(text));
-    else deckBody.replaceChildren(...window.NebulaMonada.renderContent(text, true, 2).childNodes);
     deckBody.classList.add('beauty-content');
-    paintBracketLabels(deckBody);
-    window.NebulaLayers?.apply(deckBody);
+    renderBeautyKards(text, {target: deckBody, layers: true, already: isIorPill(), fit: true});
     deckBody.scrollTop = 0;
     const detected = window.NebulaArchDetect.detect(text);
     deckArch.textContent = detected.length ? detected.map(profile => profile.name).join(' · ') : '';
@@ -12644,13 +12661,12 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
       layer.textContent = '🦭 Fofoca';
       const title = document.createElement('h3');
       title.textContent = entry.title;
-      const preview = window.NebulaMonada.renderContent(entry.blocks.join('\n\n'));
+      const preview = renderBeautyKards(beautyExcerpt(entry.blocks.join('\n\n')));
       preview.classList.add('beauty-content', 'sarau-preview');
       preview.tabIndex = 0;
       preview.setAttribute('aria-label', 'Prévia de ' + entry.title);
-      paintBracketLabels(preview);
       const firstPassage = preview.querySelector('.bq-line,p,h1,h2,h3,h4,h5,h6,li');
-      const words = (firstPassage?.textContent || preview.textContent).trim().split(/\s+/u);
+      const words = window.NebulaMonadaIOR.originalText(firstPassage || preview).trim().split(/\s+/u);
       const speechPreview = words.slice(0, 34).join(' ');
       const actions = document.createElement('div');
       actions.className = 'sarau-actions';
@@ -12885,8 +12901,7 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
       else if (view.progress.hasAttribute('aria-valuetext')) view.progress.removeAttribute('aria-valuetext');
       const phrase = pieces[lo];
       if (!phrase || view.active === phrase) continue;
-      const card = window.NebulaMonada.render(phrase.text, { single: true });
-      paintBracketLabels(card);
+      const card = renderBeautyKards(phrase.text, {single: true, already: / · (?:â€”|IOR)\.md$/i.test(musicScore?.title || '')});
       view.body.replaceChildren(card);
       view.body.scrollTop = 0;
       view.active = phrase;
@@ -13085,41 +13100,6 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
   }
 
 
-  function titleFrom(text, maxWords) {
-    // Remove símbolos de decoração antes de extrair palavras para título
-    const clean = text.replace(/^[#>*\-•✔:┌┐└┘│─—⸻\s]+/, "");
-    const words = clean.match(/[a-zA-ZÀ-ÿ0-9]+/g) || [];
-    if (!words.length) return "Seção";
-
-    const first = words.slice(0, 3).join(" ");
-    const last = words.slice(-2).reverse().join(" ");
-
-    let result = first;
-    if (words.length > 3) {
-      result += " — " + last;
-    }
-
-    return result
-      .split(/\s+/)
-      .slice(0, maxWords)
-      .join(" ");
-  }
-  // Ready Formatter · preset "Narrativa TTS": capítulo 12, subtítulo 6.
-  // Preserva os títulos Markdown e não altera a fila de voz nem o documento.
-  function renderNarrativeHeading(page, content) {
-    if (!page || current.paragraphs.some(seg => /^\s{0,3}#{1,6}\s/m.test(seg.visualSlice || ''))) return;
-    const position = page.paragraph;
-    if (position % 6 !== 0) return;
-    const prose = content.querySelector('p');
-    const source = prose?.textContent || page.spoken || '';
-    if (!source.trim()) return;
-    const chapter = position % 12 === 0;
-    const heading = document.createElement(chapter ? 'h3' : 'h4');
-    heading.className = 'ns-narrative-title';
-    heading.textContent = titleFrom(source.replace(/^\s*\[[^\]]+\]\s*/, ''), chapter ? 2 : 8);
-    content.prepend(heading);
-  }
-
   function fitListMarkers(root) {
     for (const item of root.querySelectorAll('.list-card :is(.ol-neo,.ul-neo) > li')) {
       if (item.closest('.tabelista-list') || item.querySelector(':scope > .ns-list-words')) continue;
@@ -13129,6 +13109,26 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
       item.append(body);
       item.classList.add('ns-fit-list');
     }
+  }
+
+  // O mesmo Beauty monta Kards em todas as superfícies de texto.
+  function renderBeautyKards(source, {target = null, single = false, layers = false, already = false, fit = false} = {}) {
+    const page = window.NebulaMonada.render(source || '', {single});
+    page.classList.add('beauty-content');
+    paintBracketLabels(page);
+    if (fit) fitListMarkers(page);
+    if (target) target.replaceChildren(page);
+    if (layers) window.NebulaLayers?.apply(target || page);
+    window.NebulaMonadaIOR.render(page, already);
+    return page;
+  }
+
+  function beautyExcerpt(source) {
+    const limit = 6000;
+    if (source.length <= limit) return source;
+    const chunk = source.slice(0, limit);
+    const boundary = chunk.lastIndexOf('\n\n');
+    return (boundary > 0 ? chunk.slice(0, boundary) : chunk) + '\n\n…';
   }
 
   function paintBracketLabels(root) {
@@ -13191,9 +13191,6 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
     sliceUi.Original.hidden = !current.pdfDoc;
     setSliceControls();
     const narrated = liveSlice && speechChunks[liveSlice.paragraph]?.[liveSlice.index];
-    const chunk = narrated?.spoken || speechChunks[sliceMap[index]?.paragraph]?.[sliceMap[index]?.index]?.spoken;
-    sliceUi.Narrating.hidden = monadaMode || !chunk;
-    if (sliceUi.Narrating.textContent !== (chunk || '')) sliceUi.Narrating.textContent = chunk || '';
     if (sliceViewIndex === index && displayedSlices === sliceMap) {
       markNarratingBlock(narrated?.spoken, sliceMap[index]);
       return;
@@ -13201,17 +13198,16 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
     displayedSlices = sliceMap;
     sliceViewIndex = index;
     const page = sliceMap[index];
-    sliceUi.Copy.classList.toggle('ns-book', page?.source != null || (monadaMode && !!page));
-    sliceUi.Copy.classList.toggle('ns-monada-copy', monadaMode && !!page);
-    if (monadaMode && page) sliceUi.Copy.replaceChildren(window.NebulaMonada.render(page.source || page.spoken));
-    else if (page?.source != null) sliceUi.Copy.replaceChildren(...window.NebulaMonada.renderContent(page.source, true, 2).childNodes);
-    else sliceUi.Copy.textContent = page?.spoken.replace(/\s+/g, ' ') ||
-      'Não encontrei texto legível neste arquivo. Se for um PDF digitalizado, abra o PDF original.';
-    if (!monadaMode) renderNarrativeHeading(page, sliceUi.Copy);
+    sliceUi.Copy.classList.toggle('ns-book', Boolean(page));
+    sliceUi.Copy.classList.toggle('ns-monada-copy', Boolean(page));
     sliceUi.Copy.classList.add('beauty-content');
-    paintBracketLabels(sliceUi.Copy);
-    fitListMarkers(sliceUi.Copy);
-    window.NebulaLayers?.apply(sliceUi.Copy);
+    if (page) {
+      renderBeautyKards(page.source ?? page.spoken, {
+        target: sliceUi.Copy, layers: true, already: isIorPill(), fit: true
+      });
+    } else {
+      sliceUi.Copy.textContent = 'Não encontrei texto legível. Se for um PDF digitalizado, abra o PDF original.';
+    }
     if (!readingPosition) sliceUi.Stage.scrollTop = 0;
     sliceUi.Copy.classList.remove('ns-in');
     void sliceUi.Copy.offsetWidth;
@@ -13227,6 +13223,10 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
     markNarratingBlock(narrated?.spoken, page, !readingPosition);
     restoreReadingPosition(readingPosition);
 
+  }
+
+  function isIorPill() {
+    return / · (?:â€”|IOR)\.md$/i.test(current.name || '');
   }
 
   function refreshLayerTools() {
@@ -13430,9 +13430,7 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
     return (sections.length ? sections : paragraphs.map(part => part.text || '')).join('\n\n');
   }
 
-  function renderCopyDocument(visibleLayer, forceIOR) {
-    const paragraphs = current.paragraphs;
-    const source = documentCopySource(paragraphs);
+  function renderCopyText(source, visibleLayer) {
     if (!source.trim()) return '';
     const root = window.NebulaMonada.renderContent(source);
     const hasIOR = value => /(?:â€\u009d\s*¦†|ðŸ¦†)/u.test(value);
@@ -13451,7 +13449,7 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
       root.replaceChildren(selection);
     }
     paintBracketLabels(root);
-    if (!/ · (?:â€”|IOR)\.md$/i.test(current.name || '') && (forceIOR || monadaMode && window.NebulaMonadaIOR)) {
+    if (!/ · (?:â€”|IOR)\.md$/i.test(current.name || '')) {
       const skip = 'a,button,pre,code,kbd,samp,script,style,[data-tts-ignore],.chip,.chip-btn,.ns-inline-pill,.ns-bracket-pill,.kv-key';
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -13490,9 +13488,9 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
     const top = pane.querySelector('header [data-nebula-copy]');
     const row = pane.querySelector('[data-nebula-layer-row]');
     if (!top || !row) continue;
-    top.dataset.nebulaCopy = 'document';
-    top.setAttribute('aria-label', 'Copiar documento inteiro em â€”');
-    top.title = 'Copiar documento inteiro em â€”';
+    top.dataset.nebulaCopy = 'active';
+    top.setAttribute('aria-label', 'Copiar bloco ativo em â€”');
+    top.title = 'Copiar bloco ativo em â€”';
 
     const layer = document.createElement('button');
     layer.type = 'button';
@@ -13540,23 +13538,25 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
       const label = {ctx:'Contexto', fact:'Fato', noise:'Fofoca', meta:'Metacamada'}[layer];
       const report = message => status && showTransientNotice(status, message, 6500);
       try {
-        const text = renderCopyDocument(layer, !isLayer);
+        const page = sliceMap[pane === deck ? deckPageIndex() : sliceViewIndex];
+        const source = isLayer ? documentCopySource(current.paragraphs) : page?.source ?? page?.spoken ?? '';
+        const text = renderCopyText(source, layer);
         if (!text) {
           report(label ? 'Sem texto de ' + label + ' neste documento.' : 'Não há texto para copiar.');
           return;
         }
         const copied = await window.NebulaPillFeedback.copy(text);
         report(copied ? (label ? label + ' do documento copiada.' :
-          isLayer ? 'Documento inteiro copiado.' : 'Documento inteiro copiado em â€”.') :
+          'Bloco ativo copiado em â€”.') :
           'O navegador não permitiu copiar.');
       } catch (error) {
-        console.warn('[Nébula] Copiar documento:', error?.name || 'Erro');
+        console.warn('[Nébula] Copiar texto:', error?.name || 'Erro');
         report('Não consegui preparar o texto para copiar.');
       }
     });
   }
 
-  async function openSliceReader(options = {}) {
+  async function openSliceReader() {
     try {
       if (!current.id) {
         const files = await dbAll();
@@ -13565,9 +13565,6 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
       }
       closeOverlay();
       if (!sliceDialog.open) {
-        monadaMode = options.restore ? options.kards : options.fromDeck ? monadaMode : true;
-        sliceUi.Mode.setAttribute('aria-pressed', String(monadaMode));
-        sliceUi.Mode.setAttribute('aria-label', monadaMode ? 'Visual: em pilha (Kards)' : 'Visual: sem pilha');
         displayedSlices = null;
         document.getElementById('nsAudioNotice').textContent = '';
         sliceDialog.showModal();
@@ -13653,7 +13650,7 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
     sliceMap.forEach((page, i) => {
       if (pageIndex === i) {
         visible.forEach(element => {
-          const parts = prepareNebulaSpeech([{text: element.innerText}])[0] || [];
+          const parts = prepareNebulaSpeech([{text: window.NebulaMonadaIOR.originalText(element)}])[0] || [];
           const spoken = parts.map(part => part.spoken).join(' ');
           append(spoken, element);
         });
@@ -13672,7 +13669,7 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
     if (readInSession(block, () => { closeSpeechRun(); current.playing = false; setPP(false); })) return;
     if (!window.speechSynthesis || !canStartVoice()) return;
     if (selectedPassage === block) { closeSpeechRun(); return; }
-    const text = sourceText ?? block.innerText.trim();
+    const text = sourceText ?? window.NebulaMonadaIOR.originalText(block).trim();
     const parts = prepareNebulaSpeech([{text}])[0] || [];
     if (!parts.length) return;
     closeSpeechRun();
@@ -15823,8 +15820,8 @@ for(const host of q('pre,blockquote,.callout,.equation,.list-card')){if(host.clo
   overflow: auto;
   text-align: start;
 }
-:is(#nebulaSliceDialog, [data-score-text]) .ns-monada-page { display: grid; gap: .6rem; margin-block: .6rem; }
-:is(#nebulaSliceDialog, [data-score-text]) .ns-monada-block {
+:is(#nebulaSliceDialog, #nebulaDeckBody, #nebulaSarauTrack, #nebulaVaultList, [data-score-text]) .ns-monada-page { display: grid; gap: .6rem; margin-block: .6rem; }
+:is(#nebulaSliceDialog, #nebulaDeckBody, #nebulaSarauTrack, #nebulaVaultList, [data-score-text]) .ns-monada-block {
   color: var(--ns-ink);
   background: var(--ns-panel);
   border: 1px solid var(--ns-edge);
@@ -15840,9 +15837,9 @@ for(const host of q('pre,blockquote,.callout,.equation,.list-card')){if(host.clo
   text-transform: uppercase;
   margin-block-end: .4rem;
 }
-:is(#nebulaSliceDialog, [data-score-text]) .ns-monada-block[data-stage="middle"] { border-inline-start-color: var(--kob-voice-secondary, var(--ns-accent)); }
-:is(#nebulaSliceDialog, [data-score-text]) .ns-monada-block[data-stage="ending"] { border-inline-start-style: double; }
-:is(#nebulaSliceDialog, [data-score-text]) .ns-monada-block > :last-child { margin-block-end: 0; }
+:is(#nebulaSliceDialog, #nebulaDeckBody, #nebulaSarauTrack, #nebulaVaultList, [data-score-text]) .ns-monada-block[data-stage="middle"] { border-inline-start-color: var(--kob-voice-secondary, var(--ns-accent)); }
+:is(#nebulaSliceDialog, #nebulaDeckBody, #nebulaSarauTrack, #nebulaVaultList, [data-score-text]) .ns-monada-block[data-stage="ending"] { border-inline-start-style: double; }
+:is(#nebulaSliceDialog, #nebulaDeckBody, #nebulaSarauTrack, #nebulaVaultList, [data-score-text]) .ns-monada-block > :last-child { margin-block-end: 0; }
 #root [data-nebula-card-actions] { display: flex; flex-wrap: wrap; justify-content: end; gap: 4px; max-inline-size: 94px; }
 #root [data-nebula-card-actions] button {
   inline-size: 39px;
@@ -15884,7 +15881,7 @@ html[data-theme] :is(#root,.wrap) { background: transparent !important; }
   max-inline-size: 100%;
 }
 #libCard #nebulaVaultList { list-style: none; padding: 0; margin: 0; }
-#libCard #nebulaVaultList li {
+#libCard #nebulaVaultList > li {
   padding-block: 5px;
   border-block-end: 1px solid var(--ns-edge);
   display: grid;
@@ -15898,12 +15895,12 @@ html[data-theme] :is(#root,.wrap) { background: transparent !important; }
 </style>
 <style data-nebula-monada-triad>
 
-:is(#nebulaSliceDialog, [data-score-text]) .ns-monada-page {
+:is(#nebulaSliceDialog, #nebulaDeckBody, #nebulaSarauTrack, #nebulaVaultList, [data-score-text]) .ns-monada-page {
   display: grid;
   gap: clamp(12px, 4vw, 18px);
   margin: 0;
 }
-:is(#nebulaSliceDialog, [data-score-text]) .ns-monada-block {
+:is(#nebulaSliceDialog, #nebulaDeckBody, #nebulaSarauTrack, #nebulaVaultList, [data-score-text]) .ns-monada-block {
   padding: 16px 18px;
   border-radius: 14px;
   background: linear-gradient(135deg, rgba(255,255,255,.04), rgba(0,0,0,.18));
@@ -15913,27 +15910,27 @@ html[data-theme] :is(#root,.wrap) { background: transparent !important; }
   line-height: 1.8;
   overflow-wrap: anywhere;
 }
-:is(#nebulaSliceDialog, [data-score-text]) .ns-monada-block[data-stage="middle"] { border-inline-start-color: rgba(255,255,255,.35); }
-:is(#nebulaSliceDialog, [data-score-text]) .ns-monada-block[data-stage="ending"] { border-inline-start: 4px solid #f0f; }
-html:is([data-theme="day"],[data-theme="light"]) :is(#nebulaSliceDialog, [data-score-text]) .ns-monada-block {
+:is(#nebulaSliceDialog, #nebulaDeckBody, #nebulaSarauTrack, #nebulaVaultList, [data-score-text]) .ns-monada-block[data-stage="middle"] { border-inline-start-color: rgba(255,255,255,.35); }
+:is(#nebulaSliceDialog, #nebulaDeckBody, #nebulaSarauTrack, #nebulaVaultList, [data-score-text]) .ns-monada-block[data-stage="ending"] { border-inline-start: 4px solid #f0f; }
+html:is([data-theme="day"],[data-theme="light"]) :is(#nebulaSliceDialog, #nebulaDeckBody, #nebulaSarauTrack, #nebulaVaultList, [data-score-text]) .ns-monada-block {
   background: linear-gradient(135deg, #ffffff70, #18375510);
   border-color: #18375526;
   border-inline-start-color: #0ff;
 }
-html:is([data-theme="day"],[data-theme="light"]) :is(#nebulaSliceDialog, [data-score-text]) .ns-monada-block[data-stage="middle"] { border-inline-start-color: #777; }
-html:is([data-theme="day"],[data-theme="light"]) :is(#nebulaSliceDialog, [data-score-text]) .ns-monada-block[data-stage="ending"] { border-inline-start-color: #f0f; }
-:is(#nebulaSliceDialog, [data-score-text]) .ns-monada-block > :first-child { margin-block-start: 0; }
-:is(#nebulaSliceDialog, [data-score-text]) .ns-monada-block > :last-child { margin-block-end: 0; }
+html:is([data-theme="day"],[data-theme="light"]) :is(#nebulaSliceDialog, #nebulaDeckBody, #nebulaSarauTrack, #nebulaVaultList, [data-score-text]) .ns-monada-block[data-stage="middle"] { border-inline-start-color: #777; }
+html:is([data-theme="day"],[data-theme="light"]) :is(#nebulaSliceDialog, #nebulaDeckBody, #nebulaSarauTrack, #nebulaVaultList, [data-score-text]) .ns-monada-block[data-stage="ending"] { border-inline-start-color: #f0f; }
+:is(#nebulaSliceDialog, #nebulaDeckBody, #nebulaSarauTrack, #nebulaVaultList, [data-score-text]) .ns-monada-block > :first-child { margin-block-start: 0; }
+:is(#nebulaSliceDialog, #nebulaDeckBody, #nebulaSarauTrack, #nebulaVaultList, [data-score-text]) .ns-monada-block > :last-child { margin-block-end: 0; }
 </style>
 <style data-nebula-beauty-leitura>
 
 /* Beauty só dentro dos cards do Slice: não sobrepõe cores ou layout do app. */
-:is(#nebulaSliceDialog, [data-score-text]) .ns-monada-block .table-scroll { max-inline-size: 100%; overflow-x: auto; }
-:is(#nebulaSliceDialog, [data-score-text]) .ns-monada-block table { border-collapse: collapse; text-align: start; }
-:is(#nebulaSliceDialog, [data-score-text]) .ns-monada-block :is(td,th) { border: 1px solid var(--ns-edge); padding: .45em .65em; }
-:is(#nebulaSliceDialog, [data-score-text]) .ns-monada-block :is(ul,ol) { padding-inline-start: 1.35em; }
-:is(#nebulaSliceDialog, [data-score-text]) .ns-monada-block a { color: var(--ns-accent); text-decoration: underline; }
-:is(#nebulaSliceDialog, [data-score-text]) .ns-monada-block .code-inline { background: var(--ns-panel); border-radius: .35em; padding: .13em .28em; }
+:is(#nebulaSliceDialog, #nebulaDeckBody, #nebulaSarauTrack, #nebulaVaultList, [data-score-text]) .ns-monada-block .table-scroll { max-inline-size: 100%; overflow-x: auto; }
+:is(#nebulaSliceDialog, #nebulaDeckBody, #nebulaSarauTrack, #nebulaVaultList, [data-score-text]) .ns-monada-block table { border-collapse: collapse; text-align: start; }
+:is(#nebulaSliceDialog, #nebulaDeckBody, #nebulaSarauTrack, #nebulaVaultList, [data-score-text]) .ns-monada-block :is(td,th) { border: 1px solid var(--ns-edge); padding: .45em .65em; }
+:is(#nebulaSliceDialog, #nebulaDeckBody, #nebulaSarauTrack, #nebulaVaultList, [data-score-text]) .ns-monada-block :is(ul,ol) { padding-inline-start: 1.35em; }
+:is(#nebulaSliceDialog, #nebulaDeckBody, #nebulaSarauTrack, #nebulaVaultList, [data-score-text]) .ns-monada-block a { color: var(--ns-accent); text-decoration: underline; }
+:is(#nebulaSliceDialog, #nebulaDeckBody, #nebulaSarauTrack, #nebulaVaultList, [data-score-text]) .ns-monada-block .code-inline { background: var(--ns-panel); border-radius: .35em; padding: .13em .28em; }
 </style>
 <style data-nebula-monada-fidelity>
 
@@ -15950,43 +15947,43 @@ html:is([data-theme="day"],[data-theme="light"]) :is(#nebulaSliceDialog, [data-s
   box-sizing: border-box;
   overflow-wrap: break-word;
 }
-:is(#nebulaSliceDialog, [data-score-text]) .ns-monada-page {
+:is(#nebulaSliceDialog, #nebulaDeckBody, #nebulaSarauTrack, #nebulaVaultList, [data-score-text]) .ns-monada-page {
   grid-template-columns: minmax(0, 1fr);
 }
-:is(#nebulaSliceDialog, [data-score-text]) .ns-monada-page > .ns-monada-block,
-:is(#nebulaSliceDialog, [data-score-text]) .ns-monada-block :is(.list-card, .li-body, .tabelista-list, .tb-pair) {
+:is(#nebulaSliceDialog, #nebulaDeckBody, #nebulaSarauTrack, #nebulaVaultList, [data-score-text]) .ns-monada-page > .ns-monada-block,
+:is(#nebulaSliceDialog, #nebulaDeckBody, #nebulaSarauTrack, #nebulaVaultList, [data-score-text]) .ns-monada-block :is(.list-card, .li-body, .tabelista-list, .tb-pair) {
   min-inline-size: 0;
   max-inline-size: 100%;
   box-sizing: border-box;
 }
-:is(#nebulaSliceDialog, [data-score-text]) .ns-monada-block .tabelista-card {
+:is(#nebulaSliceDialog, #nebulaDeckBody, #nebulaSarauTrack, #nebulaVaultList, [data-score-text]) .ns-monada-block .tabelista-card {
   background: transparent;
   margin: 0;
   padding: 0;
   border: 0;
 }
-:is(#nebulaSliceDialog, [data-score-text]) .ns-monada-block .tabelista-list {
+:is(#nebulaSliceDialog, #nebulaDeckBody, #nebulaSarauTrack, #nebulaVaultList, [data-score-text]) .ns-monada-block .tabelista-list {
   display: block;
   margin: 0;
   padding-inline-start: 1.4em;
 }
-:is(#nebulaSliceDialog, [data-score-text]) .ns-monada-block .tabelista-list li {
+:is(#nebulaSliceDialog, #nebulaDeckBody, #nebulaSarauTrack, #nebulaVaultList, [data-score-text]) .ns-monada-block .tabelista-list li {
   display: list-item;
   margin: 0;
   padding: .5em 0;
 }
-:is(#nebulaSliceDialog, [data-score-text]) .ns-monada-block .tabelista-list li::before { content: none; }
-:is(#nebulaSliceDialog, [data-score-text]) .ns-monada-block .tabelista-list li + li {
+:is(#nebulaSliceDialog, #nebulaDeckBody, #nebulaSarauTrack, #nebulaVaultList, [data-score-text]) .ns-monada-block .tabelista-list li::before { content: none; }
+:is(#nebulaSliceDialog, #nebulaDeckBody, #nebulaSarauTrack, #nebulaVaultList, [data-score-text]) .ns-monada-block .tabelista-list li + li {
   border-block-start: 1px solid var(--ns-edge);
 }
-:is(#nebulaSliceDialog, [data-score-text]) .ns-monada-block .tb-pair {
+:is(#nebulaSliceDialog, #nebulaDeckBody, #nebulaSarauTrack, #nebulaVaultList, [data-score-text]) .ns-monada-block .tb-pair {
   display: block;
   white-space: normal;
   word-break: normal;
   overflow-wrap: break-word;
 }
-:is(#nebulaSliceDialog, [data-score-text]) .ns-monada-block .tb-pair :is(.kv-key, span) { display: inline; }
-:is(#nebulaSliceDialog, [data-score-text]) .ns-monada-block .kv-head { font-weight: 750; }
+:is(#nebulaSliceDialog, #nebulaDeckBody, #nebulaSarauTrack, #nebulaVaultList, [data-score-text]) .ns-monada-block .tb-pair :is(.kv-key, span) { display: inline; }
+:is(#nebulaSliceDialog, #nebulaDeckBody, #nebulaSarauTrack, #nebulaVaultList, [data-score-text]) .ns-monada-block .kv-head { font-weight: 750; }
 </style>
 <style>#nsAudioNotice:empty { display: none; }</style>
 <style>
@@ -16039,8 +16036,8 @@ html:is([data-theme="day"],[data-theme="light"]) :is(#nebulaSliceDialog, [data-s
   font-size: inherit !important;
 }
 #nebulaSliceDialog .ns-compact-lines > p { margin: .15em 0; }
-:is(#nebulaSliceDialog, [data-score-text]) .ns-monada-block p.q-card { display: block; }
-:is(#nebulaSliceDialog, [data-score-text]) .ns-monada-block :is(.chip, .chip-btn, .ns-inline-pill) {
+:is(#nebulaSliceDialog, #nebulaDeckBody, #nebulaSarauTrack, #nebulaVaultList, [data-score-text]) .ns-monada-block p.q-card { display: block; }
+:is(#nebulaSliceDialog, #nebulaDeckBody, #nebulaSarauTrack, #nebulaVaultList, [data-score-text]) .ns-monada-block :is(.chip, .chip-btn, .ns-inline-pill) {
   display: inline;
   vertical-align: baseline;
   margin-inline: .04em;
@@ -18719,18 +18716,27 @@ body:has(#nebulaSliceDialog[open]) #nebulaDeck { visibility: hidden; }
     KOBHoldControl(play, openLogs);
   }
   const pill = byId('nsMode');
-  pill.title = 'Toque: Kards / normal · segure: Slide em tela cheia';
-  pill.setAttribute('aria-description', pill.title);
-  KOBHoldControl(pill, () => {
-    dialog.toggleAttribute('data-dev-full');
+  function toggleMonadaSize() {
+    const expanded = dialog.toggleAttribute('data-dev-full');
+    const label = expanded ? 'Restaurar janela Mônada' : 'Expandir Mônada';
+    pill.setAttribute('aria-pressed', String(expanded));
+    pill.setAttribute('aria-label', label);
+    pill.title = label;
     byId('nsStage').focus({preventScroll: true});
-  });
+  }
+  pill.addEventListener('click', toggleMonadaSize);
+  KOBHoldControl(pill, toggleMonadaSize);
   const full = byId('nebulaDeckFull');
   KOBHoldControl(full, () => {
     full.onclick?.();
     dialog.setAttribute('data-dev-full', '');
   });
-  dialog.addEventListener('close', () => dialog.removeAttribute('data-dev-full'));
+  dialog.addEventListener('close', () => {
+    dialog.removeAttribute('data-dev-full');
+    pill.setAttribute('aria-pressed', 'false');
+    pill.setAttribute('aria-label', 'Expandir Mônada');
+    pill.title = 'Expandir Mônada';
+  });
 
 })();
 
@@ -19005,7 +19011,8 @@ body:has(#nebulaSliceDialog[open]) #nebulaDeck { visibility: hidden; }
   min-block-size: 0;
   max-block-size: none;
   margin-block-start: 0;
-  padding-inline-end: 35px;
+  max-inline-size: 100%;
+  padding: 1px 18px 14px 0;
   overflow-y: auto;
   overflow-x: hidden;
 }
@@ -19017,6 +19024,26 @@ body:has(#nebulaSliceDialog[open]) #nebulaDeck { visibility: hidden; }
 [data-nebula-soneto-window][data-score-retracted] > [data-score-text] {
   display: none;
 }
+</style>
+<style data-nebula-soneto-spacing>
+/* Só densidade: aparência, marcações e cores continuam no mesmo Beauty. */
+:is(#nebulaSliceDialog, [data-nebula-soneto-window]) [data-score-text] .ns-monada-page { margin: 0; min-inline-size: 0; }
+:is(#nebulaSliceDialog, [data-nebula-soneto-window]) [data-score-text] .ns-monada-block {
+  padding-block: clamp(2px, 1.1cqh, 6px);
+  padding-inline: clamp(4px, 2cqi, 10px);
+  overflow-wrap: anywhere;
+}
+[data-nebula-soneto-window] > [data-score-text] { container-type: size; }
+</style>
+<style data-nebula-beauty-full>
+/* Só o tamanho das prévias. A aparência dos Kards vem do Beauty existente. */
+#nebulaSarau .sarau-preview, #nebulaVaultList .nv-beauty-preview {
+  max-block-size: min(12rem, 32dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  min-inline-size: 0;
+}
+#nebulaVaultList .nv-beauty-preview { margin-block: 6px; }
 </style>
 </body></html>
 
