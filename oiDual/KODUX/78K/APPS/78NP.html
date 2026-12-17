@@ -10682,6 +10682,187 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
 #nebulaSarau .sarau-menu strong { display:block; margin-block-end:.55em; }
 #nebulaSarau .sarau-menu button { margin-inline-end:4px; }
 </style>
+<style data-nebula-copy-style>
+[data-nebula-copy-status] {
+  color: var(--ns-muted, currentColor);
+  font-size: .76rem;
+  overflow-wrap: anywhere;
+}
+[data-nebula-copy-status]:empty { display: none; }
+.ns-controls > [data-nebula-copy-status] {
+  flex: 0 0 100%;
+  text-align: center;
+}
+
+#nebulaSliceDialog [data-nebula-layer-row] > button[data-nebula-copy="layer"],
+#nebulaDeck [data-nebula-layer-row] > button[data-nebula-copy="layer"] {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  line-height: 1;
+}
+[data-nebula-copy="layer"] > svg.nebula-layer-copy-icon {
+  display: block;
+  inline-size: 17px;
+  block-size: 17px;
+  max-inline-size: 100%;
+  flex: none;
+  color: inherit;
+}
+[data-nebula-copy="layer"] > svg.nebula-layer-copy-icon > path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+/* No modo Todas as camadas, só o Copiar do topo fica visível. */
+[data-nebula-layer-row] > button[data-nebula-copy="layer"][hidden] {
+  display: none !important;
+}
+</style>
+<style data-beauty-semantica>
+.beauty-semantic.callout { border-inline-start: 3px solid var(--beauty-callout-tone, var(--ns-accent, #67cbd5)); }
+.beauty-semantic.info { --beauty-callout-tone: #56b6d2; }
+.beauty-semantic.warn { --beauty-callout-tone: #dfaa54; }
+.beauty-semantic.aside { --beauty-callout-tone: #9296a6; }
+.beauty-semantic.question { --beauty-callout-tone: #a795d8; }
+.beauty-semantic.success { --beauty-callout-tone: #69b78f; }
+.beauty-callout-label {
+  display: block;
+  margin-block-end: .32em;
+  color: inherit;
+  font: 700 .7rem/1.25 system-ui, sans-serif;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+</style>
+<script data-beauty-semantica>
+/* Uma marca no começo da linha é formatação, não um comando. */
+(() => {
+  'use strict';
+  const aliases = Object.freeze({
+    info:'info', warn:'warn', aviso:'warn', aside:'aside', question:'question', pergunta:'question',
+    success:'success', sucesso:'success', sucsses:'success', sucess:'success',
+    tip:'tip', note:'note', danger:'danger', meta:'meta', ritual:'ritual'
+  });
+
+  const kindFor = key => Object.hasOwn(aliases, key) ? aliases[key] : null;
+
+  function detect(line, {quotes = false} = {}) {
+    const value = String(line);
+    if (quotes) {
+      const quote = value.match(/^\s*>\s*\[([a-z]+)\](?:[ \t]+(.*)|[ \t]*)$/i);
+      const kind = quote && kindFor(quote[1].toLowerCase());
+      if (kind && ['question','info','warn','aside','success'].includes(kind)) {
+        return {kind, text:quote[2] || '', quote:true};
+      }
+    }
+    if (/^[ \t]*::\.[ \t]*$/.test(value)) return {close:true};
+    const match = value.match(/^\s*(::[a-z]+|::\.|:|\?)[ \t]+(.*)$/i);
+    if (!match) return null;
+    const token = match[1].toLowerCase();
+    const kind = token === '?' ? 'question' : token === ':' ? 'note' :
+      token === '::.' ? 'aside' : kindFor(token.slice(2));
+    return kind ? {kind, text:match[2]} : null;
+  }
+
+  function markQuote(quote) {
+    const opening = quote.querySelector(':scope > .bq-line');
+    const node = opening?.firstChild;
+    if (node?.nodeType !== Node.TEXT_NODE) return false;
+    const prefix = node.data.match(/^\s*\[([a-z]+)\](?=\s|$)\s*/i);
+    const mark = prefix && detect('> [' + prefix[1] + ']', {quotes:true});
+    if (!mark) return false;
+    node.deleteData(0,prefix[0].length);
+    quote.classList.add('callout', 'beauty-semantic', mark.kind);
+    const label = document.createElement('span');
+    label.className = 'beauty-callout-label';
+    label.setAttribute('data-tts-ignore','');
+    label.textContent = names[mark.kind];
+    quote.prepend(label);
+    return true;
+  }
+
+  const names = Object.freeze({info:'Info', warn:'Atenção', aside:'À parte', question:'°',
+    success:'Sucesso', tip:'Dica', note:'Nota', danger:'Importante', meta:'Meta', ritual:'Ritual'});
+  window.BeautySemantica = Object.freeze({detect, markQuote, names});
+})();
+</script>
+<script data-dev-windows>
+/* Diagnóstico local de Windows opt-in. Não espelha console, documentos ou chaves. */
+(() => {
+  'use strict';
+  const type = 'KDX_DEV_WINDOW_V1';
+  const events = Object.freeze({
+    ready: ['info', 'app pronto'],
+    render: ['info', 'documento renderizado'],
+    'soneto-start': ['info', 'Soneto iniciou'],
+    'soneto-stop': ['info', 'Soneto encerrou'],
+    'soneto-failed': ['warn', 'Soneto não iniciou'],
+    'storage-failed': ['warn', 'gravação indisponível']
+  });
+
+  function report(code) {
+    if (!Object.hasOwn(events, code) || parent === window || location.origin === 'null') return false;
+    try {
+      if (parent.location.origin !== location.origin) return false;
+      parent.postMessage({type, code}, location.origin);
+      return true;
+    } catch (_) { return false; }
+  }
+
+  function listen(sink) {
+    if (typeof sink !== 'function') throw new TypeError('Informe a função de log.');
+    const registered = new Map();
+    const paths = new Set([
+      '/iFSw72-K-z1/apps/universo/Nebula-Player-Slicer-Acoes-Rapidas.html',
+      '/iFSw72-K-z1/apps/universo/Nebula-Pro-Slicer-Acoes-Rapidas.html',
+      '/oiDual/KODUX/78K/APPS/78NP.html'
+    ]);
+
+    // Chamar para o iframe que o host criou como app próprio, nunca para HTML importado.
+    function watch(frame, label, exactPaths = paths) {
+      if (!(frame instanceof HTMLIFrameElement) || !frame.isConnected || frame.hasAttribute('srcdoc')) return false;
+      try {
+        const url = new URL(frame.src, location.href);
+        if (url.origin !== location.origin || !exactPaths.has(url.pathname)) return false;
+        registered.set(frame, {label:String(label || 'Window').slice(0,60), path:url.pathname, count:0, since:0});
+        return true;
+      } catch (_) { return false; }
+    }
+
+    function receive(event) {
+      if (event.origin !== location.origin || location.origin === 'null') return;
+      const data = event.data;
+      if (!data || data.type !== type || typeof data.code !== 'string' || !Object.hasOwn(events,data.code)) return;
+      for (const [frame, state] of registered) {
+        if (!frame.isConnected) { registered.delete(frame); continue; }
+        if (frame.contentWindow !== event.source || frame.hasAttribute('srcdoc')) continue;
+        try {
+          const active = new URL(frame.contentWindow.location.href);
+          if (active.origin !== location.origin || active.pathname !== state.path) return;
+        } catch (_) { return; }
+        const now = Date.now();
+        if (now - state.since > 10000) { state.since = now; state.count = 0; }
+        if (++state.count > 12) return;
+        const [level, msg] = events[data.code];
+        sink(level, '[' + state.label + '] ' + msg);
+        return;
+      }
+    }
+    addEventListener('message',receive);
+    return Object.freeze({
+      watch, unwatch:frame => registered.delete(frame),
+      close:() => { registered.clear(); removeEventListener('message',receive); }
+    });
+  }
+
+  window.KDXDevWindows = Object.freeze({report,listen});
+})();
+</script>
 </head>
 <body>
 <dialog id="nebulaSliceDialog" data-read-density="clean" aria-labelledby="nsTitle">
@@ -10852,7 +11033,8 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
       <input type="range" id="nebulaDeckRange" min="1" max="1" value="1" step="1" aria-label="Ir para slide" disabled>
       <div id="nebulaDeckBody" tabindex="0" aria-label="Conteúdo do slide"></div>
       <div id="nebulaDeckResize" class="resize-handle" role="separator" aria-orientation="horizontal"
-           aria-label="Altura dos Slides" aria-controls="nebulaDeckBody" tabindex="0"></div>
+           aria-label="Redimensionar Slides" aria-description="Use as setas verticais para altura e as laterais para largura"
+           aria-controls="nebulaDeckBody" tabindex="0" title="Arraste para ajustar largura e altura"></div>
     </section>
     <div id="nebulaSonetoStatus" role="status" aria-live="polite"></div>
     <div class="player" id="playerDock">
@@ -11963,6 +12145,10 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
       current.pdfDoc = null; current.pdfData = null; current.pages = 1;
       if(parseText){
         current.paragraphs = JSON.parse(rec._paras);
+        const documentParagraphs = current.paragraphs;
+        if (rec.blob?.text) {
+          void rec.blob.text().then(text => nebulaCopySources.set(documentParagraphs, text)).catch(() => {});
+        }
         const savedPct = progressMap[current.id]||0;
         current.idx = Math.floor((savedPct/100)*current.paragraphs.length);
         if(current.idx>=current.paragraphs.length) current.idx=0;
@@ -13340,19 +13526,139 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
     button.addEventListener('click', generateIorPill);
   }
 
+  const nebulaCopySources = new WeakMap();
+
+  // Cópia independente do slide atual. Usa o documento carregado, não o DOM visível.
+  function documentCopySource(paragraphs) {
+    const original = nebulaCopySources.get(paragraphs);
+    if (typeof original === 'string') return original;
+    const sections = paragraphs.map(part => part.visualSlice).filter(text => typeof text === 'string');
+    return (sections.length ? sections : paragraphs.map(part => part.text || '')).join('\n\n');
+  }
+
+  function renderCopyDocument(visibleLayer, forceIOR) {
+    const paragraphs = current.paragraphs;
+    const source = documentCopySource(paragraphs);
+    if (!source.trim()) return '';
+    const root = window.NebulaMonada.renderContent(source);
+    const hasIOR = value => /(?:â€\u009d\s*¦†|ðŸ¦†)/u.test(value);
+    const originalBullets = new Map();
+    for (const line of source.split(/\r\n|\r|\n/)) {
+      const match = line.match(/^[ \t]*([-+*])[ \t]+(.*)$/);
+      if (match && hasIOR(match[2])) originalBullets.set(match[2].trim(), match[1]);
+    }
+    // Classifica antes de converter o texto, para reproduzir a mesma seleção.
+    if (visibleLayer !== 'all') {
+      window.NebulaLayers.apply(root);
+      const matching = [...root.querySelectorAll('[data-nebula-layer]')].filter(node =>
+        node.dataset.nebulaLayer === visibleLayer);
+      const selection = document.createDocumentFragment();
+      for (const item of matching) selection.append(item);
+      root.replaceChildren(selection);
+    }
+    paintBracketLabels(root);
+    if (!/ · IOR\.md$/i.test(current.name || '') && (forceIOR || monadaMode && window.NebulaMonadaIOR)) {
+      const skip = 'a,button,pre,code,kbd,samp,script,style,[data-tts-ignore],.chip,.chip-btn,.ns-inline-pill,.ns-bracket-pill,.kv-key';
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (node.parentElement.closest(skip)) continue;
+        // Não reconverte um trecho já escrito em IOR, mesmo se houver negrito no meio.
+        const block = node.parentElement.closest('p,li,h1,h2,h3,h4,h5,h6,.bq-line,.tb-pair,.callout');
+        if (hasIOR(block?.textContent || node.data)) continue;
+        node.data = window.NebulaIOR.convert(node.data);
+      }
+    }
+    root.querySelectorAll('button,[data-tts-ignore]').forEach(node => node.remove());
+
+    function print(node) {
+      if (node.nodeType === Node.TEXT_NODE) return node.data;
+      if (node.nodeType !== Node.ELEMENT_NODE) return '';
+      if (node.tagName === 'PRE') return '\n\n' + node.textContent + '\n\n';
+      if (node.tagName === 'BR') return '\n';
+      if (node.tagName === 'HR') return '\n\n---\n\n';
+      if (node.tagName === 'INPUT') return node.checked ? '[x] ' : '[ ] ';
+      if (node.tagName === 'OL' || node.tagName === 'UL') {
+        const start = Number(node.getAttribute('start')) || 1;
+        return '\n' + [...node.children].map((item, i) => {
+          const content = print(item).trim();
+          const prefix = node.tagName === 'OL' ? (start + i) + '. ' : (originalBullets.get(content) || '-') + ' ';
+          return prefix + content.replace(/\n/g, '\n   ');
+        }).join('\n') + '\n\n';
+      }
+      const text = [...node.childNodes].map(print).join('');
+      return /^(P|H[1-6]|BLOCKQUOTE|SECTION)$/.test(node.tagName) ? text.trim() + '\n\n'
+        : node.matches('.tb-pair,.bq-line') ? text.trim() + '\n' : text;
+    }
+    return [...root.children].map(print).map(text => text.trim()).filter(Boolean).join('\n\n').trim();
+  }
+
+  for (const pane of document.querySelectorAll('#nebulaSliceDialog,#nebulaDeck')) {
+    const top = pane.querySelector('header [data-nebula-copy]');
+    const row = pane.querySelector('[data-nebula-layer-row]');
+    if (!top || !row) continue;
+    top.dataset.nebulaCopy = 'document';
+    top.setAttribute('aria-label', 'Copiar documento inteiro em IOR');
+    top.title = 'Copiar documento inteiro em IOR';
+
+    const layer = document.createElement('button');
+    layer.type = 'button';
+    layer.setAttribute('data-tts-ignore', '');
+    const ns = 'http://www.w3.org/2000/svg';
+    const icon = document.createElementNS(ns, 'svg');
+    icon.setAttribute('class', 'nebula-layer-copy-icon');
+    icon.setAttribute('viewBox', '0 0 24 24');
+    icon.setAttribute('aria-hidden', 'true');
+    icon.setAttribute('focusable', 'false');
+    const shape = document.createElementNS(ns, 'path');
+    shape.setAttribute('d', 'M9 8H18A2 2 0 0 1 20 10V20A2 2 0 0 1 18 22H9A2 2 0 0 1 7 20V10A2 2 0 0 1 9 8ZM4 17V5A2 2 0 0 1 6 3H16');
+    icon.append(shape);
+    layer.append(icon);
+    layer.dataset.nebulaCopy = 'layer';
+    layer.setAttribute('aria-label', 'Copiar camada do documento');
+    layer.title = 'Copiar camada do documento';
+    layer.hidden = true;
+    row.insertBefore(layer, row.querySelector('[data-nebula-ior]'));
+    const syncCopyLayer = () => {
+      const selected = row.querySelector('[data-nebula-layer-filter][aria-pressed="true"]');
+      layer.hidden = !selected || selected.dataset.nebulaLayerFilter === 'all';
+    };
+    syncCopyLayer();
+    new MutationObserver(syncCopyLayer).observe(row, {
+      subtree: true, attributes: true, attributeFilter: ['aria-pressed']
+    });
+    const status = document.createElement('small');
+    status.setAttribute('role', 'status');
+    status.setAttribute('data-nebula-copy-status', '');
+    status.setAttribute('data-tts-ignore', '');
+    const controls = pane.querySelector('.ns-controls');
+    if (controls) controls.prepend(status);
+    else pane.querySelector('#nebulaDeckRange')?.after(status);
+  }
+
   for (const button of document.querySelectorAll('[data-nebula-copy]')) {
     button.addEventListener('click', async () => {
-      const dialog = button.closest('#nebulaSliceDialog');
-      const scope = dialog || button.closest('#nebulaDeck');
-      const content = scope?.querySelector(dialog ? '#nsCopy' : '#nebulaDeckBody');
-      const note = scope?.querySelector('[data-nebula-ior-status]:not([hidden])');
-      const fallback = dialog ? document.getElementById('nsAudioNotice') : document.getElementById('nqPlayerStatus');
-      const status = note && !note.closest('[hidden]') ? note : fallback;
-      const text = content?.innerText.trim();
-      if (!text) { if (status) status.textContent = 'Não há texto neste slide.'; return; }
-      let ok = false;
-      try { ok = await window.NebulaPillFeedback.copy(text); } catch (_) {}
-      if (status) status.textContent = ok ? 'Texto do slide copiado.' : 'O navegador não permitiu copiar.';
+      const pane = button.closest('#nebulaSliceDialog,#nebulaDeck');
+      const status = pane?.querySelector('[data-nebula-copy-status]');
+      const isLayer = button.dataset.nebulaCopy === 'layer';
+      const layer = isLayer
+        ? pane.querySelector('[data-nebula-layer-filter][aria-pressed="true"]')?.dataset.nebulaLayerFilter || 'all'
+        : 'all';
+      const label = {ctx:'Contexto', fact:'Fato', noise:'Fofoca', meta:'Metacamada'}[layer];
+      const report = message => status && showTransientNotice(status, message, 6500);
+      try {
+        const text = renderCopyDocument(layer, !isLayer);
+        if (!text) {
+          report(label ? 'Sem texto de ' + label + ' neste documento.' : 'Não há texto para copiar.');
+          return;
+        }
+        const copied = await window.NebulaPillFeedback.copy(text);
+        report(copied ? (label ? label + ' do documento copiada.' :
+          isLayer ? 'Documento inteiro copiado.' : 'Documento inteiro copiado em IOR.') :
+          'O navegador não permitiu copiar.');
+      } catch (error) {
+        console.warn('[Nébula] Copiar documento:', error?.name || 'Erro');
+        report('Não consegui preparar o texto para copiar.');
+      }
     });
   }
 
@@ -15379,28 +15685,25 @@ return esc(text).replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>').replace(/(^|[
         continue;
       }
 
-      // Callouts
-      const callMatch = line.match(/^\s*(::(info|warn|tip|note|success|danger)|::\.|:|\?)\s+(.*)/i);
-      if (callMatch) {
-        let marker = callMatch[1].toLowerCase();
-        let kind = "note";
-        if (marker === "::.") kind = "aside";
-        else if (marker === ":") kind = "note";
-        else if (marker === "?") kind = "question";
-        else kind = (callMatch[2] || "info").toLowerCase();
-
-        let textBuf = [callMatch[3]];
-        let j = i + 1;
-        while (j < lines.length) {
-          const next = lines[j].trim();
-          if (!next) break;
-          if (/^\s*(::(info|warn|tip|note|success|danger)|::\.|:|\?|#{1,6}|[-*+]|\d+\.)\s+/.test(next) || /^\|/.test(next) || /^```/.test(next)) break;
-          textBuf.push(next);
-          j++;
+      // Callouts decorativos. Ações do documento são um canal separado.
+      const call = window.BeautySemantica.detect(line);
+      if (call?.close) { i++; continue; }
+      if (call) {
+        const text = [call.text];
+        let next = i + 1;
+        while (next < lines.length) {
+          const value = lines[next].trim();
+          if (!value || window.BeautySemantica.detect(value, {quotes:true}) ||
+              /^(?:#{1,6}\s|[-*+]\s|\d+\.\s|[>|]|[`~]{3}|\$\$)/.test(value)) break;
+          text.push(value);
+          next++;
         }
-        i = j;
-        const content = inlineMD(textBuf.join(" "));
-        pushBlock("div", `callout ${kind}`, content);
+        const label = document.createElement('span');
+        label.className = 'beauty-callout-label';
+        label.setAttribute('data-tts-ignore','');
+        label.textContent = window.BeautySemantica.names[call.kind] || '';
+        pushBlock('div', 'callout beauty-semantic ' + call.kind, label.outerHTML + inlineMD(text.join(' ')));
+        i = next;
         continue;
       }
 
@@ -15525,7 +15828,7 @@ for(const host of q('pre,blockquote,.callout,.equation,.list-card')){if(host.clo
       const text = opening?.firstChild;
       if (!opening?.matches('.bq-line') || text?.nodeType !== Node.TEXT_NODE) continue;
       const prefix = text.data.match(/^\s*\[question\](?=\s|$)\s*/i);
-      if (!prefix) continue;
+      if (!prefix) { window.BeautySemantica.markQuote(quote); continue; }
       text.deleteData(0, prefix[0].length);
       quote.classList.add('beauty-question');
       const label = document.createElement('span');
@@ -16564,6 +16867,12 @@ html:is([data-theme="day"],[data-theme="light"]) #nebulaSliceDialog .ns-monada-b
     };
   });
   appendLog('system','KDX DevPanel v4.0 iniciado.');
+  // Quem monta uma Window própria pode registrá-la explicitamente neste receptor.
+  window.KDXDevWindowLogs = window.KDXDevWindows.listen(appendLog);
+  window.KDXDevWindows.report('ready');
+  addEventListener('nebula:soneto', event => {
+    window.KDXDevWindows.report(event.detail?.playing ? 'soneto-start' : 'soneto-stop');
+  });
 
   // -------------------------------------------------
   // 6) UPLOAD MULTI HANDLERS (PATCH) - JSON / CSS / JS
@@ -18610,8 +18919,10 @@ body:has(#nebulaSliceDialog[open]) #nebulaDeck { visibility: hidden; }
 </script>
 
 <style data-nebula-deck-resize>
-/* Session Window local dos Slides: só a altura é redimensionável. */
+/* Session Window local dos Slides: largura e altura independem do texto. */
 #nebulaDeck.session-window {
+  inline-size: clamp(min(232px, 100%), var(--nebula-deck-width, 100%), 100%);
+  margin-inline: 0 auto;
   height: clamp(min(240px, 72dvh), var(--nebula-deck-height, 54dvh), 82dvh);
   min-block-size: 0;
   flex: 0 0 auto;
@@ -18642,10 +18953,11 @@ body:has(#nebulaSliceDialog[open]) #nebulaDeck { visibility: hidden; }
   block-size: 36px;
   padding: 0 8px 7px 0;
   touch-action: none;
-  cursor: ns-resize;
+  cursor: nwse-resize;
   user-select: none;
   -webkit-user-select: none;
 }
+#nebulaDeckCount { min-inline-size: 0; overflow-wrap: anywhere; }
 #nebulaDeckResize { scroll-margin-block-end: var(--nebula-dock-clearance, 0px); }
 #nebulaDeckResize::before {
   content: "";
@@ -18672,31 +18984,48 @@ body:has(#nebulaSliceDialog[open]) #nebulaDeck { visibility: hidden; }
   function sync() {
     const min = Math.floor(Math.min(240, innerHeight * .72));
     const max = Math.max(min, Math.floor(innerHeight * .82));
-    const measured = panel.getBoundingClientRect().height || innerHeight * .54;
+    const box = panel.getBoundingClientRect();
+    const parentStyle = getComputedStyle(panel.parentElement);
+    const maxWidth = Math.max(1, panel.parentElement.clientWidth
+      - (parseFloat(parentStyle.paddingLeft) || 0) - (parseFloat(parentStyle.paddingRight) || 0));
+    const minWidth = Math.min(232, maxWidth);
+    const width = Math.min(maxWidth, Math.max(minWidth, box.width || maxWidth));
+    const measured = box.height || innerHeight * .54;
     const value = Math.min(max, Math.max(min, Math.round(measured)));
     handle.setAttribute('aria-valuemin', min);
     handle.setAttribute('aria-valuemax', max);
     handle.setAttribute('aria-valuenow', value);
-    handle.setAttribute('aria-valuetext', value + ' pixels');
-    return {min, max, value};
+    handle.setAttribute('aria-valuetext', Math.round(width) + ' pixels de largura por ' + value + ' de altura');
+    return {min, max, value, minWidth, maxWidth, width};
   }
 
-  function setHeight(height) {
-    const {min, max} = sync();
-    panel.style.setProperty('--nebula-deck-height', Math.min(max, Math.max(min, Math.round(height))) + 'px');
+  function setSize(width, height) {
+    const {min, max, minWidth, maxWidth} = sync();
+    if (width != null) {
+      const next = Math.min(maxWidth, Math.max(minWidth, Math.round(width)));
+      panel.style.setProperty('--nebula-deck-width', next >= maxWidth - 1 ? '100%' : next + 'px');
+    }
+    if (height != null) {
+      panel.style.setProperty('--nebula-deck-height', Math.min(max, Math.max(min, Math.round(height))) + 'px');
+    }
     sync();
   }
 
   handle.addEventListener('pointerdown', event => {
     if (!event.isPrimary || event.button !== 0) return;
-    drag = {id:event.pointerId, y:event.clientY, height:panel.getBoundingClientRect().height};
+    const box = panel.getBoundingClientRect();
+    drag = {id:event.pointerId, x:event.clientX, y:event.clientY, width:box.width, height:box.height};
     handle.setPointerCapture(event.pointerId);
     handle.setAttribute('data-dragging', '');
     event.preventDefault();
   });
   handle.addEventListener('pointermove', event => {
     if (!drag || drag.id !== event.pointerId) return;
-    setHeight(drag.height + event.clientY - drag.y);
+    const dx = event.clientX - drag.x;
+    const dy = event.clientY - drag.y;
+    drag.resizeX ||= Math.abs(dx) >= 3;
+    drag.resizeY ||= Math.abs(dy) >= 3;
+    setSize(drag.resizeX ? drag.width + dx : null, drag.resizeY ? drag.height + dy : null);
   });
   function end(event) {
     if (!drag || drag.id !== event.pointerId) return;
@@ -18707,12 +19036,16 @@ body:has(#nebulaSliceDialog[open]) #nebulaDeck { visibility: hidden; }
   for (const event of ['pointerup','pointercancel','lostpointercapture']) handle.addEventListener(event, end);
 
   handle.addEventListener('keydown', event => {
-    const {min, max, value} = sync();
+    const {min, max, value, width} = sync();
     const step = event.shiftKey ? 48 : 16;
     const heights = {ArrowUp:value - step, ArrowDown:value + step, Home:min, End:max};
-    if (!Object.hasOwn(heights,event.key)) return;
-    event.preventDefault();
-    setHeight(heights[event.key]);
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault();
+      setSize(width + (event.key === 'ArrowLeft' ? -step : step), null);
+    } else if (Object.hasOwn(heights,event.key)) {
+      event.preventDefault();
+      setSize(null, heights[event.key]);
+    }
   });
   function dockTop() {
     if (!player || getComputedStyle(player).position !== 'fixed' || !player.getClientRects().length) return innerHeight;
