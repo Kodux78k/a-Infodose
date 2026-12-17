@@ -11,7 +11,6 @@
     if (!document.getElementById('nebulaSliceDialog')?.open && !event.target.closest('#nebulaDeckBody')) return;
     if (event.type === 'keydown' && (event.repeat || !['Enter',' '].includes(event.key))) return;
     if (event.target.closest(ignore) || document.getSelection()?.toString().trim()) return;
-    if (event.target.closest('[data-kard-gestures]')) return;
     const block = event.target.closest(targetText);
     if (!block || !window.NebulaSpeakPassage) return;
     event.preventDefault();
@@ -10416,7 +10415,7 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
 /* 78NP: a ortografia â€” é visual, só no modo Kard Mônada. */
 (() => {
   const originals = new WeakMap();
-  const speakable = '.ns-monada-block,p,h1,h2,h3,h4,h5,h6,li,blockquote,.callout,.tb-pair';
+  const speakable = 'p,h1,h2,h3,h4,h5,h6,li,blockquote,.callout,.tb-pair';
   const skip = 'a,button,pre,code,kbd,samp,script,style,[data-tts-ignore]:not(html),.chip,.chip-btn,.ns-inline-pill,.ns-bracket-pill,.kv-key';
 
   function render(root, isCopy) {
@@ -12694,215 +12693,20 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
     return index < 0 ? sliceMap.length - 1 : index;
   }
 
-  // Locked 3 só muda a janela visível. O Beauty monta os Kards uma única vez.
-  const cardsPerPart = 3;
-  let lockedPage = null;
-  let lockedPart = 0;
-  let lockedEnd = false;
-  const lockedSizes = new WeakMap();
-
-  function syncLocked(page) {
-    if (lockedPage !== page) {
-      lockedPage = page;
-      lockedPart = lockedEnd ? Math.max(0, lockedTotal(page)-1) : 0;
-      lockedEnd = false;
-    }
-  }
-
-  function directKards(root) {
-    return [...root.querySelectorAll(':scope > .ns-monada-page > .ns-monada-block')];
-  }
-
-  function lockedTotal(page) {
-    if (!page) return 1;
-    if (!lockedSizes.has(page)) {
-      const root = window.NebulaMonada.render(page.source ?? page.spoken ?? '');
-      lockedSizes.set(page, Math.max(1, Math.ceil(root.children.length / cardsPerPart)));
-    }
-    return lockedSizes.get(page);
-  }
-
-  function lockedLabel(page) {
-    const total = lockedTotal(page);
-    return total > 1 ? ' · Parte ' + (lockedPart + 1) + '/' + total : '';
-  }
-
-  function showLocked(root) {
-    directKards(root).forEach((card, i) => {
-      card.hidden = Math.floor(i / cardsPerPart) !== lockedPart;
-    });
-  }
-
-  function stepLocked(index, delta) {
-    if (index < 0) return;
-    const page = sliceMap[index];
-    syncLocked(page);
-    const part = lockedPart + delta;
-    if (part >= 0 && part < lockedTotal(page)) {
-      lockedPart = part;
-      closeKardMenu();
-      sliceUi.Stage.scrollTop = 0;
-      deckBody.scrollTop = 0;
-      paintSlice();
-      paintDeck();
-      return;
-    }
-    const next = index + delta;
-    if (next < 0 || next >= sliceMap.length) return;
-    lockedEnd = delta < 0;
-    goToSlice(next);
-  }
-
-  let activeKardMenu = null;
-
-  function closeKardMenu() {
-    const menu = activeKardMenu;
-    if (!menu) return;
-    activeKardMenu = null;
-    if (menu.node.matches(':popover-open')) menu.node.hidePopover();
-    menu.node.remove();
-    menu.card.setAttribute('aria-expanded','false');
-  }
-
-  function openKardMenu(card) {
-    closeKardMenu();
-    const menu = document.createElement('div');
-    menu.className = 'nebula-kard-menu';
-    menu.setAttribute('role','group');
-    menu.setAttribute('aria-label','Ações deste Kard');
-    if ('showPopover' in menu) menu.setAttribute('popover','manual');
-    const makeButton = (text, action) => {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.textContent = text;
-      button.addEventListener('click', action);
-      menu.append(button);
-    };
-    const finish = () => {
-      closeKardMenu();
-      card.focus({preventScroll:true});
-    };
-    makeButton('Copiar', async () => {
-      const text = renderCopyText('', 'all', [card]);
-      const status = card.closest('#nebulaSliceDialog,#nebulaDeck')?.querySelector('[data-nebula-copy-status]');
-      let copied = false;
-      try { copied = Boolean(text) && await window.NebulaPillFeedback.copy(text); } catch {}
-      if (status) showTransientNotice(status, copied ? 'Kard copiado.' : 'Não consegui copiar este Kard.', 4500);
-      finish();
-    });
-    makeButton('🎧 Ouvir', () => { finish(); listenKard(card); });
-    makeButton('Fechar', finish);
-    (card.closest('dialog') || document.body).append(menu);
-    activeKardMenu = {node:menu,card};
-    card.setAttribute('aria-expanded','true');
-    const box = card.getBoundingClientRect();
-    menu.style.left = Math.max(8,Math.min(box.left + 8, innerWidth - 262)) + 'px';
-    menu.style.top = Math.max(8,Math.min(box.top + 12, innerHeight - 110)) + 'px';
-    menu.addEventListener('toggle',event => {
-      if (event.newState === 'closed' && activeKardMenu?.node === menu) closeKardMenu();
-    });
-    let pressedHere = false;
-    menu.addEventListener('pointerdown', () => { pressedHere = true; });
-    menu.addEventListener('click', event => {
-      if (event.detail && !pressedHere) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-      }
-      pressedHere = false;
-    }, true);
-    menu.showPopover?.();
-    menu.querySelector('button').focus({preventScroll:true});
-  }
-
-  function listenKard(card) {
-    if (card.hidden || !card.isConnected) return;
-    speakPassage(card, window.NebulaMonadaIOR.originalText(card).trim());
-  }
-
-  function bindKardGestures(root) {
-    let hold, suppress = 0;
-    const find = event => event.target instanceof Element &&
-      !event.target.closest('button,a,input,select,textarea,summary,[role=button]') &&
-      event.target.closest('.ns-monada-block[data-kard-gestures]');
-    function stop() {
-      if (hold) clearTimeout(hold.timer);
-      hold = null;
-    }
-    root.addEventListener('pointerdown',event => {
-      suppress = 0;
-      const card = find(event);
-      if (!card || event.button !== 0 || !event.isPrimary) return;
-      stop();
-      hold = {x:event.clientX,y:event.clientY,id:event.pointerId};
-      hold.timer = setTimeout(() => {
-        suppress = Date.now() + 1000;
-        openKardMenu(card);
-      }, 550);
-    });
-    root.addEventListener('pointermove',event => {
-      if (hold?.id === event.pointerId && Math.hypot(event.clientX-hold.x,event.clientY-hold.y) > 12) stop();
-    });
-    for (const type of ['pointerup','pointercancel','pointerleave','lostpointercapture']) root.addEventListener(type,stop);
-    root.addEventListener('contextmenu',event => {
-      const card = find(event);
-      if (!card) return;
-      event.preventDefault();
-      stop();
-      suppress = Date.now()+1000;
-      if (activeKardMenu?.card !== card) openKardMenu(card);
-    });
-    root.addEventListener('click',event => {
-      const card = find(event);
-      if (!card) return;
-      event.stopPropagation();
-      if (Date.now()>suppress && !getSelection()?.toString()) {
-        closeKardMenu();
-        listenKard(card);
-      }
-    },true);
-    root.addEventListener('keydown',event => {
-      const card = find(event);
-      if (!card) return;
-      if (event.key === 'ContextMenu' || event.shiftKey && event.key === 'F10') {
-        event.preventDefault();
-        openKardMenu(card);
-      } else if (event.key === 'Enter' || event.key === ' ') {
-        event.preventDefault();
-        closeKardMenu();
-        listenKard(card);
-      }
-    },true);
-  }
-
-  bindKardGestures(sliceUi.Copy);
-  bindKardGestures(deckBody);
-  document.addEventListener('pointerdown',event => {
-    if (activeKardMenu && !activeKardMenu.node.contains(event.target)) closeKardMenu();
-  }, true);
-  document.addEventListener('keydown',event => {
-    if (event.key === 'Escape' && activeKardMenu) {
-      const card = activeKardMenu.card;
-      closeKardMenu();
-      card.focus({preventScroll:true});
-      event.preventDefault();
-    }
-  }, true);
-
   function paintDeck() {
     refreshLayerTools();
     if (deck.hidden) return;
     ensureSpeechChunks();
     const index = deckPageIndex();
     const page = sliceMap[index];
-    syncLocked(page);
-    deckTitle.textContent = index < 0 ? 'Slides' : 'Slide ' + (index + 1) + ' de ' + sliceMap.length + lockedLabel(page);
+    deckTitle.textContent = index < 0 ? 'Slides' : 'Slide ' + (index + 1) + ' de ' + sliceMap.length;
     deckRange.max = Math.max(1, sliceMap.length);
     deckRange.value = Math.max(1, index + 1);
     deckRange.disabled = sliceMap.length < 2;
     deckRange.setAttribute('aria-valuetext', deckTitle.textContent);
     deckFull.disabled = !page;
-    deckPrev.disabled = index < 1 && lockedPart === 0;
-    deckNext.disabled = index < 0 || index >= sliceMap.length - 1 && lockedPart >= lockedTotal(page)-1;
+    deckPrev.disabled = index < 1;
+    deckNext.disabled = index < 0 || index >= sliceMap.length - 1;
     if (!page) {
       lastDeckPage = null;
       deckBody.textContent = 'Abra um texto da Library para ver os slides aqui.';
@@ -12910,13 +12714,12 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
       return;
     }
     const style = sliceDialog.dataset.readDensity;
-    if (lastDeckPage === page && lastDeckStyle === style) { showLocked(deckBody); return; }
+    if (lastDeckPage === page && lastDeckStyle === style) return;
     lastDeckStyle = style;
     lastDeckPage = page;
     const text = page.source ?? page.spoken ?? '';
     deckBody.classList.add('beauty-content');
     renderBeautyKards(text, {target: deckBody, layers: true, already: isIorPill(), fit: true});
-    showLocked(deckBody);
     deckBody.scrollTop = 0;
     const detected = window.NebulaArchDetect.detect(text);
     deckArch.textContent = detected.length ? detected.map(profile => profile.name).join(' · ') : '';
@@ -13105,8 +12908,8 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
     vaultPanel.scrollIntoView({block:'nearest'});
   });
 
-  deckPrev.onclick = () => stepLocked(deckPageIndex(), -1);
-  deckNext.onclick = () => stepLocked(deckPageIndex(), 1);
+  deckPrev.onclick = () => goToSlice(deckPageIndex() - 1);
+  deckNext.onclick = () => goToSlice(deckPageIndex() + 1);
   deckRange.addEventListener('input', () => {
     deckRange.setAttribute('aria-valuetext', 'Slide ' + deckRange.value + ' de ' + sliceMap.length);
   });
@@ -13434,13 +13237,6 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
     if (fit) fitListMarkers(page);
     if (target) target.replaceChildren(page);
     if (layers) window.NebulaLayers?.apply(target || page);
-    for (const card of page.children) {
-      if (!layers) break;
-      card.dataset.kardGestures = '';
-      card.tabIndex = 0;
-      card.setAttribute('aria-description','Ouvir este Kard: toque ou Enter. Ações: segure ou use Shift+F10.');
-      card.setAttribute('aria-expanded','false');
-    }
     window.NebulaMonadaIOR.render(page, already);
     return page;
   }
@@ -13501,27 +13297,25 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
         : x.paragraph === liveSlice.paragraph && x.index === liveSlice.index)
       : sliceMap.findIndex(x => (x.through ?? x.paragraph) >= current.idx);
     if (index < 0 && sliceMap.length) index = sliceMap.length - 1;
-    const page = sliceMap[index];
-    syncLocked(page);
     sliceUi.Title.textContent = current.name || 'Leitura em tela cheia';
     sliceUi.Progress.max = sliceMap.length || 1;
     sliceUi.Progress.disabled = sliceMap.length <= 1;
     if (!draggingSlice) sliceUi.Progress.value = Math.max(1, index + 1);
-    const countLabel = sliceMap.length ? 'Bloco ' + sliceUi.Progress.value + ' de ' + sliceMap.length + lockedLabel(page) : 'NÉBULA · SEM TEXTO';
+    const countLabel = sliceMap.length ? 'Bloco ' + sliceUi.Progress.value + ' de ' + sliceMap.length : 'NÉBULA · SEM TEXTO';
     sliceUi.Count.textContent = countLabel;
     sliceUi.Progress.setAttribute('aria-valuetext', countLabel);
-    sliceUi.Prev.disabled = index <= 0 && lockedPart === 0;
-    sliceUi.Next.disabled = index < 0 || index >= sliceMap.length - 1 && lockedPart >= lockedTotal(page)-1;
+    sliceUi.Prev.disabled = index <= 0;
+    sliceUi.Next.disabled = index < 0 || index >= sliceMap.length - 1;
     sliceUi.Original.hidden = !current.pdfDoc;
     setSliceControls();
     const narrated = liveSlice && speechChunks[liveSlice.paragraph]?.[liveSlice.index];
     if (sliceViewIndex === index && displayedSlices === sliceMap) {
-      showLocked(sliceUi.Copy);
       markNarratingBlock(narrated?.spoken, sliceMap[index]);
       return;
     }
     displayedSlices = sliceMap;
     sliceViewIndex = index;
+    const page = sliceMap[index];
     sliceUi.Copy.classList.toggle('ns-book', Boolean(page));
     sliceUi.Copy.classList.toggle('ns-monada-copy', Boolean(page));
     sliceUi.Copy.classList.add('beauty-content');
@@ -13536,7 +13330,14 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
     sliceUi.Copy.classList.remove('ns-in');
     void sliceUi.Copy.offsetWidth;
     if (!readingPosition) sliceUi.Copy.classList.add('ns-in');
-    showLocked(sliceUi.Copy);
+    const blocks = sliceUi.Copy.querySelectorAll('p,h1,h2,h3,h4,h5,h6,li,blockquote,.callout,.tb-pair');
+    if (!blocks.length && !sliceUi.Copy.classList.contains('ns-book')) sliceUi.Copy.tabIndex = 0;
+    else sliceUi.Copy.removeAttribute('tabindex');
+    for (const block of blocks) {
+      if (block.querySelector('p,h1,h2,h3,h4,h5,h6,li,blockquote,.callout,.tb-pair')) continue;
+      block.tabIndex = 0;
+      block.setAttribute('aria-description', 'Pressione Enter para ouvir só este trecho.');
+    }
     markNarratingBlock(narrated?.spoken, page, !readingPosition);
     restoreReadingPosition(readingPosition);
 
@@ -13751,10 +13552,9 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
     return (sections.length ? sections : paragraphs.map(part => part.text || '')).join('\n\n');
   }
 
-  function renderCopyText(source, visibleLayer, cards = null) {
-    if (!source.trim() && !cards?.length) return '';
-    const root = cards ? document.createElement('div') : window.NebulaMonada.renderContent(source);
-    if (cards) for (const card of cards) root.append(card.cloneNode(true));
+  function renderCopyText(source, visibleLayer) {
+    if (!source.trim()) return '';
+    const root = window.NebulaMonada.renderContent(source);
     const hasIOR = value => /(?:â€\u009d\s*¦†|ðŸ¦†)/u.test(value);
     const originalBullets = new Map();
     for (const line of source.split(/\r\n|\r|\n/)) {
@@ -13771,7 +13571,7 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
       root.replaceChildren(selection);
     }
     paintBracketLabels(root);
-    if (!cards && !/ · (?:â€”|IOR)\.md$/i.test(current.name || '')) {
+    if (!/ · (?:â€”|IOR)\.md$/i.test(current.name || '')) {
       const skip = 'a,button,pre,code,kbd,samp,script,style,[data-tts-ignore],.chip,.chip-btn,.ns-inline-pill,.ns-bracket-pill,.kv-key';
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -13862,8 +13662,7 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
       try {
         const page = sliceMap[pane === deck ? deckPageIndex() : sliceViewIndex];
         const source = isLayer ? documentCopySource(current.paragraphs) : page?.source ?? page?.spoken ?? '';
-        const cards = isLayer ? null : directKards(pane === deck ? deckBody : sliceUi.Copy).filter(card => !card.hidden);
-        const text = renderCopyText(source, layer, cards);
+        const text = renderCopyText(source, layer);
         if (!text) {
           report(label ? 'Sem texto de ' + label + ' neste documento.' : 'Não há texto para copiar.');
           return;
@@ -13905,7 +13704,6 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
     const index = Math.min(sliceMap.length - 1, Math.max(0, target));
     const slice = sliceMap[index];
     if (!slice) return;
-    closeKardMenu();
     const speaking = current.playing;
     current.idx = slice.paragraph;
     liveSlice = slice;
@@ -13917,7 +13715,7 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
     }
   }
 
-  function moveSlice(delta) { stepLocked(sliceViewIndex, delta); }
+  function moveSlice(delta) { goToSlice(sliceViewIndex + delta); }
 
   sliceUi.Progress.addEventListener('pointerdown', () => { draggingSlice = true; });
   sliceUi.Progress.addEventListener('pointerup', () => { draggingSlice = false; });
@@ -13945,12 +13743,6 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
   // A leitura de um bloco não altera o capítulo, progresso ou fila do documento.
   // Índice global: páginas do documento, com os blocos visíveis da página tocada.
   function readInSession(block, stopLocal) {
-    if (block.matches('[data-kard-gestures]')) {
-      const text = window.NebulaMonadaIOR.originalText(block).trim();
-      const parts = prepareNebulaSpeech([{text}])[0] || [];
-      const chunks = parts.map(part => part.spoken).filter(Boolean);
-      return chunks.length > 0 && window.NebulaGlobalReader?.read(chunks, chunks.map(() => block), 0, stopLocal);
-    }
     ensureSpeechChunks();
     const pageIndex = block.closest('#nebulaDeckBody') ? deckPageIndex() : sliceViewIndex;
     if (pageIndex < 0) return false;
@@ -14036,7 +13828,6 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
   }
   window.NebulaSpeakPassage = speakPassage;
   sliceDialog.addEventListener('close', () => {
-    closeKardMenu();
     paintDeck();
     saveLast();
     if (selectedPassage) closeSpeechRun();
@@ -19403,23 +19194,6 @@ body:has(#nebulaSliceDialog[open]) #nebulaDeck { visibility: hidden; }
   min-inline-size: 0;
 }
 #nebulaVaultList .nv-beauty-preview { margin-block: 6px; }
-</style>
-<style data-nebula-locked3>
-[data-kard-gestures][hidden] { display: none !important; }
-[data-kard-gestures] { cursor: pointer; touch-action: pan-y; -webkit-touch-callout: none; }
-[data-kard-gestures]:focus-visible { outline: 2px solid var(--ns-accent); outline-offset: 2px; }
-@media (pointer: coarse) { [data-kard-gestures] { user-select: none; -webkit-user-select: none; } }
-.nebula-kard-menu {
-  position: fixed; z-index: 9000; right: auto; bottom: auto; margin: 0;
-  max-width: calc(100vw - 16px); padding: 8px; display: flex; flex-wrap: wrap; gap: 6px;
-  border: 1px solid var(--ns-edge); border-radius: 12px;
-  background: var(--ns-ink); color: var(--ns-surface, #172136); box-shadow: 0 3px 24px #0005;
-}
-.nebula-kard-menu:not(:popover-open)[popover] { display: none; }
-.nebula-kard-menu button {
-  border: 1px solid currentColor; border-radius: 7px; padding: 5px 8px;
-  min-height: 38px; color: inherit; background: transparent; font: inherit;
-}
 </style>
 </body></html>
 
