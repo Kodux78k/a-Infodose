@@ -10894,9 +10894,10 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
       <span aria-hidden="true"></span>
     </div>
     <div data-score-text class="beauty-content" tabindex="0" aria-label="Texto usado na trilha"></div>
-    <button type="button" data-score-resize data-tts-ignore aria-label="Redimensionar display do Soneto" aria-description="Arraste o canto ou use as setas. Home volta ao tamanho inicial." title="Arraste para ajustar largura e altura">
-      <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.6"><path d="m4 12 8-8m-4 8 4-4"/></svg>
-    </button>
+    <div class="resize-handle" data-nebula-resize-grip data-score-resize data-tts-ignore
+         role="separator" aria-orientation="horizontal" tabindex="0"
+         aria-label="Redimensionar display do Soneto"
+         aria-description="Arraste ou use as setas. Suba até recolher o texto; desça para mostrar."></div>
   </section>
   <article class="ns-stage" id="nsStage" tabindex="0" aria-label="Trecho atual">
     <div data-nebula-layer-tools data-tts-ignore>
@@ -11026,9 +11027,10 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
       <span aria-hidden="true"></span>
     </div>
     <div data-score-text class="beauty-content" tabindex="0" aria-label="Texto usado na trilha"></div>
-    <button type="button" data-score-resize data-tts-ignore aria-label="Redimensionar display do Soneto" aria-description="Arraste o canto ou use as setas. Home volta ao tamanho inicial." title="Arraste para ajustar largura e altura">
-      <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.6"><path d="m4 12 8-8m-4 8 4-4"/></svg>
-    </button>
+    <div class="resize-handle" data-nebula-resize-grip data-score-resize data-tts-ignore
+         role="separator" aria-orientation="horizontal" tabindex="0"
+         aria-label="Redimensionar display do Soneto"
+         aria-description="Arraste ou use as setas. Suba até recolher o texto; desça para mostrar."></div>
   </section>
   <section id="nebulaDeck" class="session-window" data-nebula-slides-window hidden aria-label="Slides do documento">
       <header>
@@ -11054,7 +11056,7 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
     </div>
       <input type="range" id="nebulaDeckRange" min="1" max="1" value="1" step="1" aria-label="Ir para slide" disabled>
       <div id="nebulaDeckBody" tabindex="0" aria-label="Conteúdo do slide"></div>
-      <div id="nebulaDeckResize" class="resize-handle" role="separator" aria-orientation="horizontal"
+      <div id="nebulaDeckResize" class="resize-handle" data-nebula-resize-grip role="separator" aria-orientation="horizontal"
            aria-label="Redimensionar Slides" aria-description="Use as setas verticais para altura e as laterais para largura"
            aria-controls="nebulaDeckBody" tabindex="0" title="Arraste para ajustar largura e altura"></div>
     </section>
@@ -18996,7 +18998,7 @@ body:has(#nebulaSliceDialog[open]) #nebulaDeck { visibility: hidden; }
   max-block-size: none;
   overflow: hidden auto;
 }
-#nebulaDeck.session-window > #nebulaDeckResize {
+.session-window > [data-nebula-resize-grip] {
   position: absolute;
   inset: auto 0 0 auto;
   z-index: 1;
@@ -19013,7 +19015,7 @@ body:has(#nebulaSliceDialog[open]) #nebulaDeck { visibility: hidden; }
 }
 #nebulaDeckCount { min-inline-size: 0; overflow-wrap: anywhere; }
 #nebulaDeckResize { scroll-margin-block-end: var(--nebula-dock-clearance, 0px); }
-#nebulaDeckResize::before {
+.session-window > [data-nebula-resize-grip]::before {
   content: "";
   inline-size: 13px;
   block-size: 13px;
@@ -19021,8 +19023,8 @@ body:has(#nebulaSliceDialog[open]) #nebulaDeck { visibility: hidden; }
   border: 1px solid var(--ns-edge);
   background: color-mix(in srgb, var(--ns-accent, #ab9aff) 32%, transparent);
 }
-#nebulaDeckResize:focus-visible { outline: 2px solid var(--ns-accent); outline-offset: -3px; }
-#nebulaDeckResize[data-dragging]::before { background: var(--ns-accent); }
+.session-window > [data-nebula-resize-grip]:focus-visible { outline: 2px solid var(--ns-accent); outline-offset: -3px; }
+.session-window > [data-nebula-resize-grip][data-dragging]::before { background: var(--ns-accent); }
 </style>
 <script data-nebula-deck-resize>
 /* Resize da estante. Não registra uma nova janela no host iFSw. */
@@ -19033,74 +19035,105 @@ body:has(#nebulaSliceDialog[open]) #nebulaDeck { visibility: hidden; }
   const player = document.getElementById('playerDock');
   const header = panel?.querySelector(':scope > header');
   if (!panel || !handle) return;
-  let drag = null;
+  // O mesmo gesto, bolinha e teclado para todas as superfícies locais do Nébula.
+  const sonetoPanels = [...document.querySelectorAll('[data-nebula-soneto-window]')];
 
-  function sync() {
-    const min = Math.floor(Math.min(240, innerHeight * .72));
-    const max = Math.max(min, Math.floor(innerHeight * .82));
-    const box = panel.getBoundingClientRect();
-    const parentStyle = getComputedStyle(panel.parentElement);
-    const maxWidth = Math.max(1, panel.parentElement.clientWidth
-      - (parseFloat(parentStyle.paddingLeft) || 0) - (parseFloat(parentStyle.paddingRight) || 0));
-    const minWidth = Math.min(232, maxWidth);
-    const width = Math.min(maxWidth, Math.max(minWidth, box.width || maxWidth));
-    const measured = box.height || innerHeight * .54;
-    const value = Math.min(max, Math.max(min, Math.round(measured)));
-    handle.setAttribute('aria-valuemin', min);
-    handle.setAttribute('aria-valuemax', max);
-    handle.setAttribute('aria-valuenow', value);
-    handle.setAttribute('aria-valuetext', Math.round(width) + ' pixels de largura por ' + value + ' de altura');
-    return {min, max, value, minWidth, maxWidth, width};
-  }
+  function bindResize(surface, grip, isSoneto = false) {
+    const panel = surface;
+    const handle = grip;
+    let drag = null;
 
-  function setSize(width, height) {
-    const {min, max, minWidth, maxWidth} = sync();
-    if (width != null) {
-      const next = Math.min(maxWidth, Math.max(minWidth, Math.round(width)));
-      panel.style.setProperty('--nebula-deck-width', next >= maxWidth - 1 ? '100%' : next + 'px');
+    function sync() {
+      const viewport = innerHeight;
+      const min = isSoneto ? 62 : Math.floor(Math.min(240, viewport * .72));
+      const max = isSoneto ? Math.max(min, Math.min(390, Math.floor(viewport * .44))) :
+        Math.max(min, Math.floor(viewport * .82));
+      const box = panel.getBoundingClientRect();
+      const parentStyle = getComputedStyle(panel.parentElement);
+      const maxWidth = Math.max(1, panel.parentElement.clientWidth
+        - (parseFloat(parentStyle.paddingLeft) || 0) - (parseFloat(parentStyle.paddingRight) || 0));
+      const minWidth = Math.min(isSoneto ? 200 : 232, maxWidth);
+      const width = Math.min(maxWidth, Math.max(minWidth, box.width || maxWidth));
+      const measured = box.height || (isSoneto ? (parseFloat(panel.style.getPropertyValue('--nebula-soneto-h')) || 140) : viewport * .54);
+      const value = Math.min(max, Math.max(min, Math.round(measured)));
+      handle.setAttribute('aria-valuemin', min);
+      handle.setAttribute('aria-valuemax', max);
+      handle.setAttribute('aria-valuenow', value);
+      const compact = panel.hasAttribute('data-score-retracted');
+      handle.setAttribute('aria-valuetext', Math.round(width) + ' pixels de largura por ' + value
+        + ' de altura' + (compact ? ' · texto recolhido' : ''));
+      return {min, max, value, minWidth, maxWidth, width};
     }
-    if (height != null) {
-      panel.style.setProperty('--nebula-deck-height', Math.min(max, Math.max(min, Math.round(height))) + 'px');
+
+    function setSize(width, height) {
+      const {min, max, minWidth, maxWidth} = sync();
+      const mirrors = isSoneto ? sonetoPanels : [panel];
+      if (width != null) {
+        const next = Math.min(maxWidth, Math.max(minWidth, Math.round(width)));
+        for (const item of mirrors) {
+          item.style.setProperty(isSoneto ? '--nebula-soneto-w' : '--nebula-deck-width',
+            next >= maxWidth - 1 ? '100%' : next + 'px');
+        }
+      }
+      if (height != null) {
+        let next = Math.min(max, Math.max(min, Math.round(height)));
+        const compact = isSoneto && next <= min + 4;
+        if (compact) next = min;
+        for (const item of mirrors) {
+          item.style.setProperty(isSoneto ? '--nebula-soneto-h' : '--nebula-deck-height', next + 'px');
+          if (isSoneto) item.toggleAttribute('data-score-retracted', compact);
+        }
+      }
+      sync();
     }
-    sync();
-  }
 
-  handle.addEventListener('pointerdown', event => {
-    if (!event.isPrimary || event.button !== 0) return;
-    const box = panel.getBoundingClientRect();
-    drag = {id:event.pointerId, x:event.clientX, y:event.clientY, width:box.width, height:box.height};
-    handle.setPointerCapture(event.pointerId);
-    handle.setAttribute('data-dragging', '');
-    event.preventDefault();
-  });
-  handle.addEventListener('pointermove', event => {
-    if (!drag || drag.id !== event.pointerId) return;
-    const dx = event.clientX - drag.x;
-    const dy = event.clientY - drag.y;
-    drag.resizeX ||= Math.abs(dx) >= 3;
-    drag.resizeY ||= Math.abs(dy) >= 3;
-    setSize(drag.resizeX ? drag.width + dx : null, drag.resizeY ? drag.height + dy : null);
-  });
-  function end(event) {
-    if (!drag || drag.id !== event.pointerId) return;
-    drag = null;
-    handle.removeAttribute('data-dragging');
-    if (handle.hasPointerCapture(event.pointerId)) handle.releasePointerCapture(event.pointerId);
-  }
-  for (const event of ['pointerup','pointercancel','lostpointercapture']) handle.addEventListener(event, end);
-
-  handle.addEventListener('keydown', event => {
-    const {min, max, value, width} = sync();
-    const step = event.shiftKey ? 48 : 16;
-    const heights = {ArrowUp:value - step, ArrowDown:value + step, Home:min, End:max};
-    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+    handle.addEventListener('pointerdown', event => {
+      if (!event.isPrimary || event.button !== 0) return;
+      const box = panel.getBoundingClientRect();
+      drag = {id:event.pointerId, x:event.clientX, y:event.clientY, width:box.width, height:box.height};
+      handle.setPointerCapture(event.pointerId);
+      handle.setAttribute('data-dragging', '');
       event.preventDefault();
-      setSize(width + (event.key === 'ArrowLeft' ? -step : step), null);
-    } else if (Object.hasOwn(heights,event.key)) {
-      event.preventDefault();
-      setSize(null, heights[event.key]);
+    });
+    handle.addEventListener('pointermove', event => {
+      if (!drag || drag.id !== event.pointerId) return;
+      const dx = event.clientX - drag.x;
+      const dy = event.clientY - drag.y;
+      drag.resizeX ||= Math.abs(dx) >= 3;
+      drag.resizeY ||= Math.abs(dy) >= 3;
+      setSize(drag.resizeX ? drag.width + dx : null, drag.resizeY ? drag.height + dy : null);
+    });
+    function end(event) {
+      if (!drag || drag.id !== event.pointerId) return;
+      drag = null;
+      handle.removeAttribute('data-dragging');
+      if (handle.hasPointerCapture(event.pointerId)) handle.releasePointerCapture(event.pointerId);
     }
-  });
+    for (const event of ['pointerup','pointercancel','lostpointercapture']) handle.addEventListener(event, end);
+
+    handle.addEventListener('keydown', event => {
+      const {min, max, value, width} = sync();
+      const step = event.shiftKey ? 48 : 16;
+      const heights = {ArrowUp:value - step, ArrowDown:value + step, Home:min, End:max};
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        event.preventDefault();
+        setSize(width + (event.key === 'ArrowLeft' ? -step : step), null);
+      } else if (Object.hasOwn(heights,event.key)) {
+        event.preventDefault();
+        setSize(null, heights[event.key]);
+      }
+    });
+    return sync;
+  }
+
+  const sync = bindResize(panel, handle);
+  const syncSoneto = sonetoPanels.map(view => bindResize(view, view.querySelector('[data-nebula-resize-grip]'), true));
+  function syncSonetoBounds() { syncSoneto.forEach(syncOne => syncOne()); }
+  addEventListener('resize', syncSonetoBounds);
+  const visibility = new MutationObserver(syncSonetoBounds);
+  for (const view of sonetoPanels) visibility.observe(view, {attributes:true, attributeFilter:['hidden','data-score-retracted']});
+  syncSonetoBounds();
+
   function dockTop() {
     if (!player || getComputedStyle(player).position !== 'fixed' || !player.getClientRects().length) return innerHeight;
     return Math.max(0, Math.min(innerHeight, player.getBoundingClientRect().top));
@@ -19138,7 +19171,7 @@ body:has(#nebulaSliceDialog[open]) #nebulaDeck { visibility: hidden; }
   inline-size: min(var(--nebula-soneto-w, 820px), 100%);
   max-inline-size: 100%;
   min-inline-size: 0;
-  block-size: clamp(96px, var(--nebula-soneto-h, 140px), min(390px, max(96px, 44vh)));
+  block-size: clamp(62px, var(--nebula-soneto-h, 140px), min(390px, max(62px, 44vh)));
   min-block-size: 0;
   margin-inline: 0 auto;
   overflow: hidden;
@@ -19150,7 +19183,7 @@ body:has(#nebulaSliceDialog[open]) #nebulaDeck { visibility: hidden; }
 }
 @supports (height: 100dvh) {
   .session-window[data-nebula-soneto-window]:not([hidden]) {
-    block-size: clamp(96px, var(--nebula-soneto-h, 140px), min(390px, max(96px, 44dvh)));
+    block-size: clamp(62px, var(--nebula-soneto-h, 140px), min(390px, max(62px, 44dvh)));
   }
 }
 [data-nebula-soneto-window] > [data-score-progress] {
@@ -19164,102 +19197,14 @@ body:has(#nebulaSliceDialog[open]) #nebulaDeck { visibility: hidden; }
   overflow-y: auto;
   overflow-x: hidden;
 }
-[data-nebula-soneto-window] > button[data-score-resize],
-#nebulaSliceDialog [data-nebula-soneto-window] > button[data-score-resize] {
-  position: absolute;
-  inset: auto 1px 1px auto;
-  z-index: 2;
-  box-sizing: border-box;
-  display: grid;
-  place-items: center;
-  inline-size: 34px;
-  block-size: 34px;
-  min-inline-size: 34px;
-  min-block-size: 34px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--ns-accent, #23a9bc);
-  cursor: nwse-resize;
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
+/* No mínimo só o texto se recolhe. A bolinha fica livre no canto. */
+[data-nebula-soneto-window][data-score-retracted]:not([hidden]) {
+  grid-template-rows: auto 7px;
+  padding-inline-end: 44px;
 }
-[data-nebula-soneto-window] > button[data-score-resize] svg {
-  inline-size: 19px;
-  block-size: 19px;
-  padding: 3px;
-  border: 1px solid var(--ns-edge, #8886);
-  border-radius: 50%;
-  background: var(--ns-control-wash, #8882);
-  pointer-events: none;
-}
-[data-nebula-soneto-window] > button[data-score-resize]:focus-visible {
-  outline: 2px solid var(--ns-accent, #23a9bc);
-  outline-offset: -3px;
+[data-nebula-soneto-window][data-score-retracted] > [data-score-text] {
+  display: none;
 }
 </style>
-<script data-nebula-soneto-resize>
-(() => {
-  const panels = [...document.querySelectorAll('[data-nebula-soneto-window]')];
-  const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
-  const px = value => parseFloat(value) || 0;
-  function limits(panel) {
-    const parent = panel.parentElement;
-    const css = getComputedStyle(parent);
-    const available = parent.clientWidth - px(css.paddingLeft) - px(css.paddingRight);
-    const viewport = window.visualViewport?.height || window.innerHeight;
-    const maxWidth = Math.max(1, Math.floor(available));
-    return {
-      minWidth: Math.min(200, maxWidth),
-      maxWidth,
-      maxHeight: clamp(Math.floor(viewport * .44), 96, 390)
-    };
-  }
-  function size(panel, width, height) {
-    const {minWidth, maxWidth, maxHeight} = limits(panel);
-    const w = clamp(Math.round(width), minWidth, maxWidth);
-    const h = clamp(Math.round(height), 96, maxHeight);
-    for (const item of panels) {
-      item.style.setProperty('--nebula-soneto-w', w + 'px');
-      item.style.setProperty('--nebula-soneto-h', h + 'px');
-    }
-  }
-  for (const panel of panels) {
-    const grip = panel.querySelector('[data-score-resize]');
-    if (!grip) continue;
-    let drag = null;
-    grip.addEventListener('pointerdown', event => {
-      if (event.button !== 0 || drag) return;
-      const rect = panel.getBoundingClientRect();
-      drag = {id:event.pointerId, x:event.clientX, y:event.clientY, w:rect.width, h:rect.height};
-      grip.setPointerCapture(event.pointerId);
-      event.preventDefault();
-    });
-    grip.addEventListener('pointermove', event => {
-      if (drag?.id !== event.pointerId) return;
-      size(panel, drag.w + event.clientX - drag.x, drag.h + event.clientY - drag.y);
-    });
-    for (const type of ['pointerup','pointercancel','lostpointercapture']) {
-      grip.addEventListener(type, event => { if (drag?.id === event.pointerId) drag=null; });
-    }
-    grip.addEventListener('keydown', event => {
-      const delta = {ArrowLeft:[-16,0], ArrowRight:[16,0], ArrowUp:[0,-16], ArrowDown:[0,16]}[event.key];
-      if (event.key === 'Home') {
-        event.preventDefault();
-        for (const item of panels) {
-          item.style.removeProperty('--nebula-soneto-w');
-          item.style.removeProperty('--nebula-soneto-h');
-        }
-      } else if (delta) {
-        event.preventDefault();
-        const rect = panel.getBoundingClientRect();
-        size(panel, rect.width + delta[0], rect.height + delta[1]);
-      }
-    });
-  }
-})();
-</script>
 </body></html>
 
