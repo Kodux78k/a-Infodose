@@ -9266,6 +9266,42 @@ body{padding-top:44px}
     }
   }
 </style>
+
+<style id="tl-free-nested-d7">
+
+/* Δ03 — Liberar o grupo pai */
+#root details.acc[data-tl-section][open],
+#root details.acc[data-tl-section][open] > .sec {
+  overflow: visible !important;
+  contain: none !important;
+  clip-path: none !important;
+}
+
+/* Δ06 — Largura independente dos cards */
+#root .sec > .tl-organic-card[data-tl-width] {
+  inline-size: var(--tl-organic-width) !important;
+  max-inline-size: none !important;
+  min-inline-size: 0 !important;
+  margin-inline-start: var(--tl-organic-left) !important;
+  flex-shrink: 0 !important;
+}
+
+/* Δ09 — Liberdade dos iframes */
+#root .sec .lv-fluid-frame-card[data-lv-width] {
+  inline-size: var(--lv-fluid-width) !important;
+  max-inline-size: none !important;
+  margin-inline-start: var(--lv-fluid-left) !important;
+  overflow: visible !important;
+  flex-shrink: 0 !important;
+}
+
+/* Δ07 — Preservar a rolagem do texto interno */
+#root .tl-organic-card[data-tl-height] > .tl-organic-body {
+  overflow: auto !important;
+}
+
+</style>
+
 <script id="tl-monada-fusion-d7">
 (() => {
   'use strict';
@@ -9316,17 +9352,25 @@ body{padding-top:44px}
     relayoutFrame=requestAnimationFrame(()=>{relayoutFrame=0;relayout();});
   }
   function layoutChanged(){document.dispatchEvent(new Event('tl:layoutchange'));}
-  function width(card,requested) {
-    const space=window.LVIframeResizeD7?.horizontalSpace(card,true);
-    if(!space)return;
-    const vw=viewport(), want=Math.max(minGroup,Math.round(requested));
-    const size=Math.min(want,space.max);
-    const centered=size<=space.inner?(space.inner-size)/2:(vw-size)/2-space.edge;
-    card.dataset.tlWidth=String(want);
-    card.dataset.tlEdge=String(card.parentElement.id==='root'&&want>=vw-1);
-    card.style.setProperty('--tl-organic-width',size+'px');
-    card.style.setProperty('--tl-organic-left',centered+'px');
-  }
+
+function width(card,requested) {
+  const space=window.LVIframeResizeD7?.horizontalSpace(card,true);
+  if(!space)return;
+
+  const vw=viewport();
+  const want=Math.max(minGroup,Math.round(requested));
+  const size=Math.min(want,vw);
+
+  const centered=size<=space.inner
+    ? (space.inner-size)/2
+    : (vw-size)/2-space.edge;
+
+  card.dataset.tlWidth=String(want);
+  card.dataset.tlEdge=String(size>=vw-1);
+
+  card.style.setProperty('--tl-organic-width',size+'px');
+  card.style.setProperty('--tl-organic-left',centered+'px');
+}
   function height(card,value) {
     const floor=card.matches('details.acc')?52:0;
     const h=value<=0?floor:clamp(Math.round(value),Math.max(floor,48),heightLimit());
