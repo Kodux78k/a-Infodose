@@ -1,0 +1,185 @@
+<!-- Δ7 · Templo Livre | IFRAME RESIZE
+     Colar uma única vez antes do </body> do HTML do leitor.
+     Aplica-se ao conteúdo renderizado, não ao iframe da aplicação. -->
+<style id="lv-iframe-resize-d7-css">
+  :is(#root,.lv-content,.nested-view) iframe.lv-iframe-resizable {
+    margin-bottom: 0 !important;
+  }
+  :is(#root,.lv-content,.nested-view) iframe.lv-iframe-resizable[data-lv-height] {
+    height: var(--lv-iframe-height) !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    aspect-ratio: auto !important;
+    box-sizing: border-box;
+  }
+  :is(#root,.lv-content,.nested-view) iframe.lv-iframe-resizable[data-lv-height="0"] {
+    visibility: hidden;
+    margin-top: 0 !important;
+  }
+  iframe.lv-iframe-resizable[data-lv-dragging] { pointer-events: none !important; }
+
+  :is(#root,.lv-content,.nested-view) .lv-iframe-resize-handle {
+    display: grid !important;
+    place-items: center;
+    width: 100% !important;
+    height: 34px !important;
+    min-height: 34px !important;
+    box-sizing: border-box;
+    margin: 0 0 8px !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    color: var(--ink, currentColor);
+    cursor: ns-resize;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  :is(#root,.lv-content,.nested-view) .lv-iframe-resize-handle::before {
+    content: "";
+    display: block;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    border: 1px solid var(--resize-handle-color, rgba(129,216,208,.6));
+    background: var(--resize-handle-color, rgba(129,216,208,.2));
+    box-shadow: 0 0 14px var(--resize-handle-glow, rgba(129,216,208,.22));
+    pointer-events: none;
+  }
+  :is(#root,.lv-content,.nested-view) .lv-iframe-resize-handle:focus-visible {
+    outline: 1px solid currentColor;
+    outline-offset: -2px;
+  }
+</style>
+<script id="lv-iframe-resize-d7">
+(() => {
+  'use strict';
+  if (window.LVIframeResizeD7) return;
+
+  const CONTENT = '#root,.lv-content,.nested-view';
+  const FRAME = 'iframe';
+  const handles = new WeakMap();
+
+  const maximum = () => Math.max(400, Math.floor(window.innerHeight * 2));
+  const clamp = value => Math.max(0, Math.min(maximum(), Math.round(value)));
+
+  function resize(frame, handle, height) {
+    const px = clamp(height);
+    frame.dataset.lvHeight = String(px);
+    frame.style.setProperty('--lv-iframe-height', px + 'px');
+    handle.setAttribute('aria-valuemax', String(maximum()));
+    handle.setAttribute('aria-valuenow', String(px));
+    handle.setAttribute('aria-valuetext', px + ' pixels');
+  }
+
+  function reset(frame, handle) {
+    delete frame.dataset.lvHeight;
+    frame.style.removeProperty('--lv-iframe-height');
+    const px = Math.round(frame.getBoundingClientRect().height);
+    handle.setAttribute('aria-valuemax', String(Math.max(maximum(), px)));
+    handle.setAttribute('aria-valuenow', String(px));
+    handle.setAttribute('aria-valuetext', px + ' pixels');
+  }
+
+  function attach(frame) {
+    if (!(frame instanceof HTMLIFrameElement) || !frame.closest(CONTENT)) return;
+    if (frame.closest('.session-window,.no-iframe-resize') || frame.hasAttribute('data-no-iframe-resize')) return;
+    if (handles.get(frame) === frame.nextElementSibling && handles.has(frame)) return;
+
+    // Não mover nem recriar o iframe: preserva a sessão e seu carregamento.
+    let grip = frame.nextElementSibling;
+    if (!grip || !grip.matches('[data-lv-iframe-resize-handle]')) {
+      grip = document.createElement('button');
+      grip.type = 'button';
+      grip.className = 'lv-iframe-resize-handle';
+      grip.setAttribute('data-lv-iframe-resize-handle', '');
+      grip.setAttribute('data-tts-ignore', '');
+      grip.setAttribute('role', 'slider');
+      grip.setAttribute('aria-orientation', 'vertical');
+      grip.setAttribute('aria-label', 'Altura do iframe');
+      grip.setAttribute('aria-valuemin', '0');
+      grip.title = 'Arraste para ajustar a altura. Home: recolher. Duplo clique: restaurar.';
+      frame.after(grip);
+    }
+    handles.set(frame, grip);
+    frame.classList.add('lv-iframe-resizable');
+    if (!frame.hasAttribute('loading')) frame.setAttribute('loading', 'lazy');
+    const initial = Math.round(frame.getBoundingClientRect().height);
+    grip.setAttribute('aria-valuemax', String(Math.max(maximum(), initial)));
+    grip.setAttribute('aria-valuenow', String(initial));
+    grip.setAttribute('aria-valuetext', initial + ' pixels');
+
+    let drag = null;
+    grip.addEventListener('pointerdown', event => {
+      if (drag || !event.isPrimary || event.button !== 0) return;
+      drag = {
+        id: event.pointerId,
+        y: event.clientY,
+        height: frame.getBoundingClientRect().height
+      };
+      frame.setAttribute('data-lv-dragging', '');
+      try { grip.setPointerCapture(event.pointerId); } catch (_) {}
+      event.preventDefault();
+      event.stopPropagation();
+    });
+    grip.addEventListener('pointermove', event => {
+      if (!drag || event.pointerId !== drag.id) return;
+      resize(frame, grip, drag.height + event.clientY - drag.y);
+      event.preventDefault();
+      event.stopPropagation();
+    });
+    const finish = event => {
+      if (!drag || event.pointerId !== drag.id) return;
+      drag = null;
+      frame.removeAttribute('data-lv-dragging');
+      if (grip.hasPointerCapture(event.pointerId)) grip.releasePointerCapture(event.pointerId);
+      event.stopPropagation();
+    };
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+      grip.addEventListener(type, finish);
+    }
+    grip.addEventListener('click', event => event.stopPropagation());
+    grip.addEventListener('dblclick', event => {
+      event.preventDefault();
+      event.stopPropagation();
+      reset(frame, grip);
+    });
+    grip.addEventListener('keydown', event => {
+      const delta = {ArrowUp: -24, ArrowDown: 24, ArrowLeft: -24, ArrowRight: 24};
+      if (!(event.key in delta) && !['Home','End'].includes(event.key)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const current = frame.getBoundingClientRect().height;
+      resize(frame, grip, event.key === 'Home' ? 0 :
+        event.key === 'End' ? maximum() : current + delta[event.key]);
+    });
+  }
+
+  function scan(node = document) {
+    if (!node.querySelectorAll) return;
+    if (node.matches?.(FRAME)) attach(node);
+    for (const frame of node.querySelectorAll(FRAME)) attach(frame);
+  }
+
+  const start = () => {
+    scan();
+    const observer = new MutationObserver(records => {
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (node.nodeType === Node.ELEMENT_NODE) scan(node);
+        }
+      }
+    });
+    observer.observe(document.body, {childList: true, subtree: true});
+  };
+
+  window.LVIframeResizeD7 = {scan};
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', start, {once: true});
+  } else start();
+})();
+</script>
+<!-- /Δ7 · IFRAME RESIZE -->
