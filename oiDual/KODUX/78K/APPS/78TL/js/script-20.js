@@ -1,0 +1,1 @@
+document.addEventListener("DOMContentLoaded",()=>{const root=document.querySelector("#reader,#app")||document.body;root.dataset.koblluxRoot="1";window.applyRGX?.(root);});

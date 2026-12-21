@@ -1,0 +1,1 @@
+(function(){const fab=document.getElementById("fab");if(!fab)return;fab.addEventListener("click",e=>{const btn=e.target.closest("[data-action]");if(!btn)return;setTimeout(()=>{fab.classList.remove("open")},0)})})();

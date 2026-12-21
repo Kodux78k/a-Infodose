@@ -1,0 +1,1 @@
+window.FAB_MINI=window.FAB_MINI||{mode:"replace",include_back:false,labels:{autogerar:"Auto‑Gerar",pdf:"PDF",tts:"TTS",home:"Home",back:"Voltar"},autogerar:{before:null,run:null}};
