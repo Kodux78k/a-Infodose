@@ -1,0 +1,89 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mônada · Espelho ∆7</title><style>*{box-sizing:border-box}body{margin:0;padding:20px;background:#07070a;color:#dcf0ff;font:16px system-ui;--kob-voice-primary:#22d3ee}main{max-width:640px;margin:auto}section{padding:16px;background:#0a1424;border:1px solid var(--kob-voice-primary);border-radius:18px;margin:12px 0}h1{color:var(--kob-voice-primary)}button,textarea{font:inherit;color:inherit;background:#15243b;border:1px solid #6683a8;border-radius:10px;padding:12px;margin:4px}textarea{width:100%;height:140px;margin:0}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}</style><main><h1>Mônada · Espelho ∆7</h1><p>Mesma fila, seleção de idioma por arquétipo e recuperação do módulo 67. Apenas a ponte visual foi isolada; nenhum microfone, iframe, API ou formato de livro interfere.</p><section><p id="status" role="status">Iniciando</p><textarea id="text">KOBLLUX: A palavra permanece.
+ATLAS: O ponto encontra a linha.
+NOVA: A forma se transforma.
+ARTEMIS: O caminho continua.
+BLLUE: A voz preserva o movimento.</textarea><button id="speak">▷ Narrar Mônada original</button><button id="stop">■ Parar</button><button id="refresh">Atualizar vozes</button><button id="export">Exportar recibo</button></section><section><pre id="log"></pre></section></main><script>
+
+
+/* [v5.1] KOB_TTS_CHUNK(texto, max) → pedaços curtos para o SpeechSynthesis.
+   Motivo do "limite": Chrome/Android cortam uma utterance longa (~15 s) SEM disparar onend,
+   então a cadeia "fim do bloco → próximo bloco" morria. Pedaços ≤ ~220 chars evitam o corte. */
+(function(){
+  'use strict';
+  window.KOB_TTS_CHUNK = function(txt, max){
+    max = max || 220;
+    var atoms = [];
+    function hard(s){                       /* último recurso: por palavra; palavra gigante (URL) é fatiada */
+      var cur = '', ws = s.split(' ');
+      for (var i = 0; i < ws.length; i++){
+        var w = ws[i];
+        if (w.length > max){
+          if (cur){ atoms.push(cur); cur = ''; }
+          for (var k = 0; k < w.length; k += max) atoms.push(w.slice(k, k + max));
+          continue;
+        }
+        if ((cur ? cur.length + 1 : 0) + w.length > max){ atoms.push(cur); cur = w; }
+        else cur = cur ? cur + ' ' + w : w;
+      }
+      if (cur) atoms.push(cur);
+    }
+    String(txt == null ? '' : txt).split(/\n+/).forEach(function(line){
+      line = line.replace(/\s+/g, ' ').trim();
+      if (!line) return;
+      line.split(/(?<=[.!?…;:])\s+/).forEach(function(sent){
+        if (sent.length <= max){ atoms.push(sent); return; }
+        sent.split(/(?<=[,)\]—–])\s+/).forEach(function(part){
+          if (part.length <= max) atoms.push(part); else hard(part);
+        });
+      });
+    });
+    var out = [], buf = '';
+    atoms.forEach(function(a){
+      if (buf && buf.length + 1 + a.length > max){ out.push(buf); buf = a; }
+      else buf = buf ? buf + ' ' + a : a;
+    });
+    if (buf) out.push(buf);
+    return out;
+  };
+})();
+
+
+
+
+
+/* 040 · registry — perfis fornecidos, em representação compacta */
+(()=>{const rows=[
+['k_dion','a€K_Dion','META','Daniel','en-US',.78,1.18,'#60A5FA','#93C5FD'],['kael_domnnus','a€Kael DommnuS','META','Xander','nl-NL',.78,.22,'#F472B6','#F9A8D4'],['nephesh_elyon','a€Nephesh Elyon','META','Montse','ca-ES',.63,.69,'#C4B5FD','#DDD6FE'],
+['velor','VELOR','HEPTAGRAMA','Eddy','en-US',1.04,1.28,'#A78BFA','#C4B5FD'],['elysha','ELYSHA','HEPTAGRAMA','Melina','el-GR',1.18,1.44,'#BAE6FD','#E0F2FE'],['sylon','SYLON','HEPTAGRAMA','Satu','fi-FI',.97,.82,'#34D399','#6EE7B7'],['naira','NAIRA','HEPTAGRAMA','Paulina','es-MX',1.01,1.18,'#FDE68A','#FCD34D'],['thenir','THENIR','HEPTAGRAMA','Sara','da-DK',1.03,.06,'#F9A8D4','#FBCFE8'],['eloh','ELOH','HEPTAGRAMA','Daniel','en-GB',.86,1.78,'#6366F1','#818CF8'],
+['luxar','LUXAR','DUODECAGRAMA','Sandy','en-US',1.06,1.42,'#FEF08A','#FDE047'],['syrr','SYRR','DUODECAGRAMA','Shelley','en-US',.94,1.56,'#D8B4FE','#E9D5FF'],['eclypha','ECLYPHA','DUODECAGRAMA','Karen','en-AU',1.12,1.68,'#A5F3FC','#67E8F9'],['myriel','MYRIEL','DUODECAGRAMA','Monica','es-ES',.96,1.32,'#FCA5A5','#FECACA'],['kavir','KAVIR','DUODECAGRAMA','Rishi','en-IN',1.08,1.62,'#FB923C','#FDBA74'],['lithar','LITHAR','DUODECAGRAMA','Xander','nl-NL',.91,.54,'#6EE7B7','#A7F3D0'],['novael','NOVAEL','DUODECAGRAMA','Nora','nb-NO',1.05,1.22,'#7DD3FC','#BAE6FD'],
+['aelya','AELYA','INFODOSE','Moira','en-IE',.98,1.72,'#E9D5FF','#F3E8FF'],['ignyra','IGNYRA','INFODOSE','Rocko','pt-BR',1.14,1.58,'#F97316','#FED7AA'],['lumara','LUMARA','INFODOSE','Joana','pt-BR',.87,.52,'#92400E','#B45309'],['luxara','LUXARA','INFODOSE','Melina','el-GR',.87,.52,'#92400E','#B45309'],['kaythar','KAYTHAR','META','Milena','ru-RU',.95,.92,'#E0F2FE','#BAE6FD'],['sylla','SYLLA','META','Alva','sv-SE',1.02,1.14,'#D1FAE5','#A7F3D0'],['anamyx','ANAMYX','META','Anna','da-DK',1.1,1.82,'#FEF3C7','#FDE68A'],['yamantek','YAMANTEK','HEXAGRAMA','Majed','ar-001',.92,.38,'#FCD34D','#FDE68A'],
+['kobllux','KOBLLUX','NUCLEO','Luciana','pt-BR',.98,.48,'#22D3EE','#7dd3fc'],['kodux','KODUX','NUCLEO','Rocko','pt-BR',1,.07,'#F97316','#fb923c'],['atlas','ATLAS','GERAL','Daniel','en-US',1.02,1.39,'#78e3ff','#b978ff'],['nova','NOVA','GERAL','Luciana','pt-BR',1.063,1.34,'#ff6b6b','#ffb347'],['vitalis','VITALIS','GERAL','Rocko','pt-BR',.96,1.42,'#4ecdc4','#45b7d1'],['pulse','PULSE','GERAL','Reed','pt-BR',1,1.78,'#a8e6cf','#d4a5a5'],['artemis','ARTEMIS','GERAL','Paulina','es-MX',1,1.23,'#ffd93d','#ff9f1c'],['serena','SERENA','GERAL','Joana','pt-BR',.92,.9,'#b8e1ff','#a0b9ff'],['kaos','KAOS','GERAL','Rocko','pt-BR',1.28,.67,'#ff8066','#b624ff'],['genus','GENUS','GERAL','Reed','pt-BR',.98,1.2,'#95e1d3','#f38181'],['lumine','LUMINE','GERAL','Flo','fr-FR',1.03,1.87,'#f9f3b2','#ffe69b'],['solus','SOLUS','GERAL','Satu','fi-FI',.9,.58,'#ffb347','#ff8c42'],['rhea','RHEA','GERAL','Alice','it-IT',1.02,1.44,'#b5eaea','#80b3ff'],['aion','AION','GERAL','Milena','ru-RU',1.07,1.08,'#c79aff','#9f7aff'],['uno','UNO','GERAL','Grandma','en-US',.9,.33,'#f97316','#fb923c'],['dual','DUAL','GERAL','Luciana','pt-BR',1.02,1.02,'#06b6d4','#67e8f9'],['trinity','TRINITY','GERAL','Sandy','en-US',1.04,.36,'#ec4899','#f472b6'],['infodose','INFODOSE','GERAL','Luciana','pt-BR',1.06,.96,'#22c55e','#4ade80'],['horus','HORUS','GERAL','Montse','ca-ES',1.1,.14,'#f59e0b','#fbbf24'],['blue','BLUE','GERAL','Monica','es-ES',.94,1.69,'#8fd3ff','#b8e1ff'],['bllue','BLLUE','GERAL','Zuzana','cs-CZ',.94,1.69,'#8fd3ff','#b8e1ff'],['minuz','MINUZ','GERAL','Rishi','en-IN',.98,1.78,'#95e1d3','#67e8f9'],['hanah','HANAH','GERAL','Ioana','ro-RO',.98,.78,'#f9f3b2','#ffe69b'],['kd1','KD1','GERAL','Satu','fi-FI',.89,.03,'#9BE7FF','#6A5CFF'],['metalux','METALUX','GERAL','Grandma','pt-BR',.8,2.34,'#c79aff','#f472b6'],['KOΦD1','KOΦD1','GERAL','Satu','fi-FI',.93,.1,'#9BE7FF','#7A8CFF',['KΦD1','KΦD°1','KOΦDX','KOΦ°D1','KOΦDo°1']],['christos','CHRISTOS','GERAL','Sara','da-DK',1.09,.03,'#FFB84D','#FFD166',['cristo','cristos','jesus'],'pt-BR']];
+const arr=rows.map(([id,name,group,voice,lang,rate,pitch,color,secondary,aliases,speechLang])=>({id,name,group,voice,lang,rate,pitch,color,aliases:aliases||[],speechLang,theme:{primary:color,secondary,bgSoft:`radial-gradient(circle,${color}18,transparent)`,glow:`0 0 18px ${color}88`}}));window.ARCHETYPES=arr;window.KOBLLUX_VOICES=Object.fromEntries(arr.flatMap(a=>[[a.id.toLowerCase(),a],[a.name.toLowerCase(),a]]));const map=Object.fromEntries(arr.map(a=>[a.id.toUpperCase(),{...a,nome:a.voice}]));window.KOBLLUX_VOICE={...(window.KOBLLUX_VOICE||{}),map};window.KBLX_VOICE={...(window.KBLX_VOICE||{}),map};})();
+
+
+
+(()=>{'use strict';const G=window,arr=G.ARCHETYPES||[],S=G.speechSynthesis,state={archIdx:Math.max(0,arr.findIndex(a=>a.id==='kobllux')),isSpeaking:false};let gen=0,utter=null,watch=null,readerGen=0,reading=false,readerSourceKey=null;const hide=()=>{},syncReader=()=>{};
+const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();const current=()=>arr.find(a=>a.id.toUpperCase()===(document.body.dataset.arch||''))||arr[state.archIdx]||arr[0];
+function pickVoice(a){const vs=S?.getVoices()||[],n=norm(a?.voice||a?.nome),l=norm(a?.lang).split('-')[0];return vs.find(v=>norm(v.name)===n)||vs.find(v=>norm(v.name).includes(n))||vs.find(v=>norm(v.lang).startsWith(l))||vs.find(v=>v.lang.startsWith('pt'))||null;}
+function apply(a){const i=arr.findIndex(x=>x.id===a.id);if(i>=0)state.archIdx=i;for(const [k,v] of Object.entries({primary:a.theme?.primary,secondary:a.theme?.secondary,'bg-soft':a.theme?.bgSoft,glow:a.theme?.glow}))if(v)document.documentElement.style.setProperty('--kob-voice-'+k,v);document.body.dataset.voiceArch=a.id.toLowerCase();const hud=document.getElementById('hudStatus');if(hud)hud.textContent=a.name;}
+function updateArchetype(i){if(!arr.length)return;const idx=((Number(i)||0)%arr.length+arr.length)%arr.length;const loader=G.KOBLLUX_ARCH_LOADER;if(loader?.getArchetypes?.()?.length&&loader.setArchByIndex){loader.setArchByIndex(idx);return;}G.KOB_ARCH_BRIDGE.apply(arr[idx]);}
+function cancelSpeech(){gen++;clearInterval(watch);watch=null;state.isSpeaking=false;S?.cancel();}function stop(){readerGen++;reading=false;readerSourceKey=null;cancelSpeech();hide();syncReader();}
+const getNames=()=>arr.flatMap(a=>[a.name,a.id,...a.aliases].map(n=>({n,a}))).sort((a,b)=>b.n.length-a.n.length);const escape=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');const getRX=names=>new RegExp('(?:^|(?<=[^\\p{L}\\p{N}_]))('+names.map(x=>escape(x.n)).join('|')+')(?=$|[^\\p{L}\\p{N}_])','giu');
+function say(text,opts={}){text=String(text||'').trim();if(!text||!S)return false;if(!opts.reader)stop();else cancelSpeech();const g=gen,names=getNames(),rx=getRX(names);let a=current(),last=0,parts=[];for(const m of text.matchAll(rx)){if(m.index>last)parts.push({t:text.slice(last,m.index),a,o:last});a=names.find(x=>norm(x.n)===norm(m[1]))?.a||a;last=m.index;}parts.push({t:text.slice(last),a,o:last});const queue=parts.flatMap(p=>{let offset=0;return (G.KOB_TTS_CHUNK(p.t,220)).map(t=>{const at=p.t.indexOf(t,offset);const x={...p,t,o:p.o+(at<0?offset:at)};offset=(at<0?offset:at)+t.length;return x;});});state.isSpeaking=true;let i=0,retries=0,serial=0;
+function next(){if(g!==gen)return;clearInterval(watch);watch=null;if(i>=queue.length){state.isSpeaking=false;(opts.onend||opts.onEnd)?.();return;}const p=queue[i],u=new SpeechSynthesisUtterance(p.t),ticket=++serial;utter=u;u.__seg=1;const voiceCfg=G.KOBProfile?.voiceConfig(p.a)||p.a;u.voice=pickVoice(voiceCfg);u.lang=voiceCfg.speechLang||voiceCfg.lang;u.rate=opts.rate??p.a.rate;u.pitch=Math.max(0,Math.min(2,opts.pitch??p.a.pitch));let started=false,at=Date.now(),deadline=at+4000+p.t.length*140/Math.max(.5,u.rate),idle=0;const live=()=>g===gen&&ticket===serial;
+function advance(){if(!live())return;serial++;clearInterval(watch);watch=null;i++;retries=0;setTimeout(next,35);}
+function retry(e){if(!live())return;serial++;clearInterval(watch);watch=null;try{S.cancel();S.resume();}catch(_){}if(++retries>2){state.isSpeaking=false;(opts.onerror||opts.onError)?.(e||new Error('TTS sem resposta'));return;}setTimeout(next,150);}
+u.onstart=()=>{if(!live())return;started=true;at=Date.now();if(current()?.id!==p.a.id)G.KOB_ARCH_BRIDGE.apply(p.a);if(i===0)(opts.onstart||opts.onStart)?.();G.KOB_HOLO?.('t',p.o,text);};u.onboundary=e=>{if(live()){G.KOB_HOLO?.('t',p.o+e.charIndex,text);opts.onboundary?.({charIndex:p.o+e.charIndex});}};u.onend=advance;u.onerror=retry;
+watch=setInterval(()=>{if(!live())return;const now=Date.now();if(S.paused){at+=700;deadline+=700;return;}idle=!S.speaking&&!S.pending?idle+1:0;if(started&&idle>=3&&now-at>2500)advance();else if(!started&&now-at>3500||now>deadline)retry();},700);try{S.speak(u);}catch(e){retry(e);}}
+next();return true;}
+
+G.KOB_ARCH_BRIDGE={apply(a){apply(a); document.body.dataset.arch=a.id.toUpperCase();}};G.KOBMirror={say,stop,current,pickVoice,state};apply(current());})();</script><script>
+const S=window.speechSynthesis,events=[],get=x=>document.getElementById(x);let epoch=0;
+function log(event,data={}){events.push({at:new Date().toISOString(),event,voices:S?.getVoices().length??0,...data});get('status').textContent=event+' · '+(S?.getVoices().length??0)+' vozes';get('log').textContent=events.map(x=>JSON.stringify(x)).join('\n')}
+window.KOB_HOLO=(type,offset)=>{const a=KOBMirror.current(),v=KOBMirror.pickVoice(a);log('tts.segment-or-boundary',{offset,arch:a.name,voice:v?.name??'padrão',requestedLang:a.speechLang||a.lang,actualVoiceLang:v?.lang??null})};
+function refresh(){log('voices',{pt:S?.getVoices().filter(v=>/^pt/i.test(v.lang)).map(v=>({name:v.name,lang:v.lang,local:v.localService}))||[]})}
+S?.addEventListener('voiceschanged',refresh);get('refresh').onclick=refresh;
+get('speak').onclick=()=>{const n=++epoch;log('request',{activation:navigator.userActivation?.isActive});KOBMirror.say(get('text').value,{onstart:()=>{if(n===epoch)log('tts.start')},onend:()=>{if(n===epoch)log('tts.end')},onerror:e=>{if(n===epoch)log('tts.error',{error:e?.error||e?.message||String(e)})}})};
+get('stop').onclick=()=>{epoch++;KOBMirror.stop();log('tts.stop')};
+get('export').onclick=()=>{const u=URL.createObjectURL(new Blob([JSON.stringify(events,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='MONADA-ESPELHO-D7.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};refresh();
+</script></html>
