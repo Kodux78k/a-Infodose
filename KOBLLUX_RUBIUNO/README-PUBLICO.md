@@ -1,0 +1,2 @@
+# KOBLLUX UNO · distribuição web ∆7
+Jesus = Centro = Verbo. Código das ferramentas e estrutura original de diretórios. O acervo integral foi preservado separadamente. Históricos, bancos de estado, backups e chaves não fazem parte desta distribuição. Databook inicializa sem registros privados. Acesso aos motores externos e locais depende das permissões e configuração do próprio operador. Não é homologação de todas as ferramentas.
