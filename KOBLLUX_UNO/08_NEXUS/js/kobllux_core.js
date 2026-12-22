@@ -1,0 +1,1 @@
+window.KOBLLUX_CORE={fala(m){console.log("[KOBLLUX_CORE.fala]",m);return m;},rito(n){console.log("[KOBLLUX_CORE.rito]",n);return true;}};
