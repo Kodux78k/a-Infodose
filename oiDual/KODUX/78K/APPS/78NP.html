@@ -10878,18 +10878,24 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
 </head>
 <body>
 <dialog id="nebulaSliceDialog" data-read-density="clean" aria-labelledby="nsTitle">
-  <header class="ns-head">
+  <div class="fNav-wrap" data-np-header-group>
+  <header class="ns-head" id="npSliceHeader">
     <div>
       <span class="ns-count" id="nsCount">NÉBULA · SLICE</span>
       <h2 id="nsTitle">Leitura em tela cheia</h2>
     </div>
-    <button type="button" id="nsMode" class="nebula-monada-pill" aria-pressed="false" title="Expandir Mônada" aria-label="Expandir Mônada"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none"><rect x="7" y="3" width="10" height="18" rx="5" stroke="currentColor" stroke-width="1.6"/><path d="M7.5 12h9v4.5a4.5 4.5 0 1 1-9 0z" fill="currentColor" opacity=".62"/><path d="M10 8v1" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"/></svg></button>
+    <button type="button" id="nsMode" class="nebula-monada-pill" data-tts-ignore title="Próximo arquétipo · segure para DEV" aria-label="Próximo arquétipo · segure para DEV"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none"><rect x="7" y="3" width="10" height="18" rx="5" stroke="currentColor" stroke-width="1.6"/><path d="M7.5 12h9v4.5a4.5 4.5 0 1 1-9 0z" fill="currentColor" opacity=".62"/><path d="M10 8v1" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"/></svg></button>
     <button type="button" data-nebula-soneto-button data-tts-ignore title="Tocar trilha Soneto do texto" aria-label="Tocar trilha Soneto do texto" aria-pressed="false">♪</button>
+    <button type="button" id="nsMax" data-tts-ignore aria-pressed="false" title="Expandir Mônada" aria-label="Expandir Mônada">⛶</button>
     <button type="button" id="nsDensity" title="Alternar leitura compacta e imersiva" aria-label="Leitura compacta" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h11"/></svg></button>
     <button type="button" data-nebula-copy aria-label="Copiar texto do slide" title="Copiar texto do slide" data-tts-ignore><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button>
     <button type="button" id="nsThemeDot" title="Alternar tema" aria-label="Alternar tema"></button>
     <button type="button" id="nsClose" title="Fechar leitura em tela cheia" aria-label="Fechar leitura em tela cheia" ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
   </header>
+    <button type="button" id="fNav" data-np-header-grip data-tts-ignore
+      aria-controls="npSliceHeader" aria-expanded="true"
+      aria-label="Recolher cabeçalho da leitura" title="Toque ou arraste para recolher/mostrar cabeçalho"></button>
+  </div>
   <section class="session-window" data-nebula-soneto-window data-ns-score-player hidden aria-label="Trilha Soneto">
     <header>
       <strong data-score-title></strong>
@@ -10947,11 +10953,14 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
 </section>
 
   <div class="wrap">
-    <div class="header">
+    <div class="header" id="npMainHeader">
       <div style="height:39px; width:39px;" class="orb" aria-hidden="true"></div>
       <div class="brand">Nebula Pro</div>
       <button id="listenBtn" class="listen">Listen</button>
     </div>
+    <button type="button" id="fGrip" data-np-header-grip data-tts-ignore
+      aria-controls="npMainHeader" aria-expanded="true"
+      aria-label="Recolher cabeçalho do Nébula" title="Toque ou arraste para recolher/mostrar cabeçalho"></button>
 
 <!-- Mini Player c/ Slider -->
   <nav id="nebulaShelfTabs" aria-label="Estantes do Nébula" data-tts-ignore>
@@ -18852,6 +18861,66 @@ body:has(#nebulaSliceDialog[open]) #nebulaDeck { visibility: hidden; }
     }
   };
 
+  // Δ7: ring from 78K, shared step for Orb and Slice, no extra TTS queue.
+  const BASE = Object.freeze([
+  "atlas", "nova", "vitalis", "pulse", "kaos", "kodux", "lumine",
+  "aion", "kobllux", "artemis", "serena", "genus", "solus",
+  "rhea", "uno", "dual", "trinity", "infodose", "horus", "bllue",
+   "luxara",
+  "velor", "elysha", "sylon", "naira", "thenir", "eloh", "novael",
+  "aelya", "ignyra", "lumara", "kaythar", "elya", "sylla", "anamyx",
+  "yamantek", "metalux", "kd1", "koφd1", "christos",
+  "aek_dion", "aekael_domnnus", "nephesh_elyon"
+]);
+
+  const order = [3,6,9,7];
+  const alias = {aek_dion:'k_dion',aekael_domnnus:'kael_domnnus'};
+  const key = x => String(x || '').toLowerCase();
+  let phase = 0, last = '';
+  function available() {
+    const choices = host?.KOBLLUX?.getArchetypes?.() || host?.ARCHETYPES || window.NEBULA_ARCH.list();
+    const map = new Map(choices.map(a => [key(a.id),a]));
+    return BASE.map(id => map.get(alias[id] || id)).filter(Boolean);
+  }
+  function actual() {
+    return key(host?.document.body?.dataset.arch || byId('archSelect').value || document.body.dataset.voiceArch);
+  }
+  function paint() {
+    const id=actual(), label='Arquétipo '+id.toUpperCase()+' · toque troca, segure para DEV';
+    for(const el of [byId('nebulaDevOrb'),byId('nsMode')]) {
+      if(!el) continue;
+      el.title=label; el.setAttribute('aria-label',label); el.dataset.activeArch=id;
+    }
+  }
+  function sound(id) {
+    try {
+      if(localStorage.getItem('di_sfxEnabled')==='false' || host?.DualSFX?.get?.()===false) return;
+      // If the host's own explicit architecture switch owns the transition, do not trigger a second one.
+      if(host && typeof host.KOB_ARCHSWITCH==='function') return;
+      const api=host?.KOBTransition || window.KOBTransition;
+      void api?.play(id.toUpperCase());
+    } catch(error) { console.warn('[NP SFX]',error); }
+  }
+  function cycle() {
+    const ring=available(); if(!ring.length) return;
+    const now=actual();
+    if(last && last!==now) phase=0;
+    const i=Math.max(0,ring.findIndex(a=>key(a.id)===now));
+    const arch=ring[(i+order[phase])%ring.length];
+    phase=(phase+1)%order.length;
+    if(!window.NebulaVoiceCfg.setArch(arch.id)) {
+      // Native UI uses the existing persistence and voice configuration.
+      window.NEBULA_ARCH.follow(key(arch.id),arch);
+      window.NEBULA_ARCH.save();
+      document.body.dataset.arch=arch.id.toUpperCase();
+      document.body.dataset.voiceArch=key(arch.id);
+      document.documentElement.dataset.nebulaArch=key(arch.id);
+      window.dispatchEvent(new CustomEvent('kob:arch',{detail:{arch:arch.id.toUpperCase()}}));
+    }
+    last=key(arch.id);
+    paint(); sound(last);
+    // Do not call Soneto.stop/playText or speechSynthesis.cancel.
+  }
   const orb = document.querySelector('.wrap > .header > .orb');
   const trigger = document.createElement('button');
   trigger.type = 'button';
@@ -18864,14 +18933,18 @@ body:has(#nebulaSliceDialog[open]) #nebulaDeck { visibility: hidden; }
   else document.querySelector('.wrap > .header')?.prepend(trigger);
 
   function openLogs() { window.NebulaDevPanel?.openLogs(); }
-  KOBHoldControl(trigger, openLogs, false);
+  KOBHoldControl(trigger, openLogs);
+  trigger.addEventListener('click', cycle);
   for (const id of ['ppBtn', 'nsPlay']) {
     const play = byId(id);
     play.setAttribute('aria-description', 'Toque para ouvir ou pausar; segure para abrir os logs do DEV.');
     play.title = 'Tocar / pausar · segure para os logs';
     KOBHoldControl(play, openLogs);
   }
-  const pill = byId('nsMode');
+  const archPill = byId('nsMode');
+  archPill.addEventListener('click', cycle);
+  KOBHoldControl(archPill, openLogs);
+  const pill = byId('nsMax');
   function toggleMonadaSize() {
     const expanded = dialog.toggleAttribute('data-dev-full');
     const label = expanded ? 'Restaurar janela Mônada' : 'Expandir Mônada';
@@ -18882,6 +18955,13 @@ body:has(#nebulaSliceDialog[open]) #nebulaDeck { visibility: hidden; }
   }
   pill.addEventListener('click', toggleMonadaSize);
   KOBHoldControl(pill, toggleMonadaSize);
+  byId('archSelect').addEventListener('change',()=>queueMicrotask(paint));
+  window.addEventListener('kob:arch', paint);
+  const archObserver=new MutationObserver(paint);
+  archObserver.observe(document.body,{attributes:true,attributeFilter:['data-arch','data-voice-arch']});
+  window.addEventListener('pagehide',()=>archObserver.disconnect(),{once:true});
+  window.addEventListener('DOMContentLoaded',paint,{once:true});
+  paint();
   const full = byId('nebulaDeckFull');
   KOBHoldControl(full, () => {
     full.onclick?.();
@@ -19201,5 +19281,122 @@ body:has(#nebulaSliceDialog[open]) #nebulaDeck { visibility: hidden; }
 }
 #nebulaVaultList .nv-beauty-preview { margin-block: 6px; }
 </style>
+
+<!-- Δ7 · alça do header recuperada de Sumbus-Nebula-Factual-Beauty-Root-D7
+     fGrip/fNav: 78px, traço 36×4, toque e gesto vertical.
+     Adaptada aos dois headers reais da NP. Sem importar o painel factual. -->
+<style id="np-sumbus-header-grip-d7">
+#root #fGrip,
+#nebulaSliceDialog #fNav {
+  touch-action: none;
+  display: grid !important;
+  place-items: center;
+  width: 78px;
+  min-width: 78px;
+  max-width: 78px;
+  height: 34px;
+  min-height: 34px;
+  margin: 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: 22px;
+  color: inherit;
+  cursor: pointer;
+  background: transparent !important;
+  box-shadow: none !important;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+}
+#root #fGrip::before,
+#nebulaSliceDialog #fNav::before {
+  content: '';
+  width: 36px;
+  height: 4px;
+  border-radius: 8px;
+  background: currentColor;
+  opacity: .42;
+}
+#root #fGrip:focus-visible,
+#nebulaSliceDialog #fNav:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -3px;
+}
+#root #npMainHeader[hidden],
+#nebulaSliceDialog #npSliceHeader[hidden] {
+  display: none !important;
+}
+/* Mantém exatamente uma linha de grid para o cabeçalho + alça.
+   O Soneto, a leitura rolável e a navegação continuam em suas linhas. */
+#nebulaSliceDialog > .fNav-wrap {
+  min-width: 0;
+  width: 100%;
+  align-self: start;
+}
+#nebulaSliceDialog #fNav {
+  height: 28px;
+  min-height: 28px;
+}
+</style>
+<script id="np-sumbus-header-grip-runtime-d7">
+(() => {
+  'use strict';
+  function bindGrip(id, name) {
+    const grip = document.getElementById(id);
+    const head = document.getElementById(grip?.getAttribute('aria-controls'));
+    if (!grip || !head || grip.dataset.npGripReady) return;
+    grip.dataset.npGripReady = '1';
+
+    function fold(value) {
+      head.hidden = value;
+      grip.setAttribute('aria-expanded', String(!value));
+      grip.setAttribute('aria-label', (value ? 'Mostrar' : 'Recolher') + ' cabeçalho ' + name);
+    }
+
+    // Um gesto tem um único resultado: toque alterna, cima recolhe, baixo mostra.
+    // O clique nativo continua disponível para teclado e tecnologias assistivas.
+    let start = null;
+    let swallowClick = false;
+    grip.addEventListener('pointerdown', event => {
+      if (!event.isPrimary || event.button !== 0) return;
+      swallowClick = false;
+      start = { id: event.pointerId, y: event.clientY };
+      try { grip.setPointerCapture(event.pointerId); } catch (_) {}
+    });
+    grip.addEventListener('pointerup', event => {
+      if (!start || event.pointerId !== start.id) return;
+      const dy = event.clientY - start.y;
+      start = null;
+      if (Math.abs(dy) >= 9) {
+        swallowClick = true;
+        fold(dy < 0);
+      }
+    });
+    grip.addEventListener('pointercancel', () => { start = null; swallowClick = false; });
+    grip.addEventListener('lostpointercapture', () => { start = null; });
+    grip.addEventListener('click', event => {
+      if (swallowClick && event.detail !== 0) {
+        swallowClick = false;
+        return;
+      }
+      swallowClick = false;
+      fold(!head.hidden);
+    });
+    fold(head.hidden);
+  }
+  bindGrip('fGrip', 'do Nébula');
+  bindGrip('fNav', 'da leitura');
+})();
+</script>
+<style id="np-arch-3697-style">
+#nebulaSliceDialog #nsMode { background:linear-gradient(135deg,var(--kob-voice-primary,#81d8d0),var(--kob-voice-secondary,#8796aa)) !important; color:#071017!important; }
+#nebulaSliceDialog #nsMax { min-width:28px;width:28px;padding-inline:0; }
+#nebulaSliceDialog .ns-head { flex-wrap:wrap; }
+#nebulaSliceDialog .ns-head > div:first-child { flex:1 1 70px; }
+#nebulaDevOrb { touch-action:manipulation;-webkit-touch-callout:none;cursor:pointer; }
+</style>
+<script id="np-original-alvo-transition-d7">
+(function(){"use strict";if(window.__KOB_TRANSITION_MELODY_V1__)return;window.__KOB_TRANSITION_MELODY_V1__=true;const mtof=m=>440*Math.pow(2,(m-69)/12);const SIG={ATLAS:{root:24,notes:[0,4,7,12,7,4],dur:.12,gap:.09,wave:"triangle"},NOVA:{root:57,notes:[0,7,11,16,11],dur:.15,gap:.08,wave:"sine"},VITALIS:{root:67,notes:[0,7,4,0,-5],dur:.1,gap:.05,wave:"triangle"},PULSE:{root:87,notes:[0,3,7,10,7,3],dur:.12,gap:.06,wave:"square"},ARTEMIS:{root:45,notes:[0,3,7,12,15],dur:.14,gap:.08,wave:"sine"},SERENA:{root:32,notes:[0,4,9,14,9,4],dur:.16,gap:.1,wave:"sine"},KAOS:{root:33,notes:[0,1,3,8,3,1,0],dur:.09,gap:.04,wave:"sawtooth"},GENUS:{root:60,notes:[0,3,7,8,7,3],dur:.13,gap:.08,wave:"sine"},LUMINE:{root:78,notes:[0,4,9,12,16,12],dur:.11,gap:.06,wave:"triangle"},SOLUS:{root:39,notes:[0,2,7,2,-5],dur:.2,gap:.14,wave:"sine"},RHEA:{root:55,notes:[0,5,7,12,7,5,0],dur:.13,gap:.09,wave:"sine"},AION:{root:45,notes:[0,3,8,12,8,3],dur:.14,gap:.09,wave:"sine"},KODUX:{root:39,notes:[0,3,6,3,0,-5],dur:.1,gap:.05,wave:"sawtooth"},BLLUE:{root:69,notes:[0,3,7,6,3,0],dur:.12,gap:.07,wave:"triangle"},JESUS:{root:57,notes:[0,7,12,19,12],dur:.22,gap:.16,wave:"sine"},KOBLLUX:{root:48,notes:[0,3,7,10,14,10],dur:.15,gap:.09,wave:"triangle"},INFODOSE:{root:57,notes:[0,2,5,7,9,12,9],dur:.11,gap:.06,wave:"sine"}};let graph=null;async function ensureGraph(){if(graph)return graph;if(window.KOBLoadTone) await window.KOBLoadTone();if(typeof Tone==="undefined")return null;try{await Tone.start()}catch(_){}try{const lim=new Tone.Limiter(-2).toDestination();const rev=new Tone.Reverb({decay:2.8,wet:.45}).connect(lim);const delay=new Tone.FeedbackDelay("8n",.25).connect(rev);const poly=new Tone.PolySynth(Tone.Synth,{oscillator:{type:"triangle"},envelope:{attack:.01,decay:.25,sustain:.1,release:1}}).connect(delay);poly.volume.value=-8;poly.maxPolyphony=12;graph={poly:poly,rev:rev};return graph}catch(e){console.warn("[melody]",e);return null}}async function play(arch){const a=String(arch||"KOBLLUX").toUpperCase();const sig=SIG[a]||SIG.KOBLLUX;const g=await ensureGraph();if(!g)return;try{g.poly.set({oscillator:{type:sig.wave}})}catch(_){}try{g.poly.releaseAll(Tone.now())}catch(_){}try{const playing=window.KOBSonoro&&window.KOBSonoro.isPlaying&&window.KOBSonoro.isPlaying();g.rev.wet.rampTo(playing?.35:.55,.15)}catch(_){}let t=Tone.now()+.05;sig.notes.forEach(offset=>{const freq=mtof(sig.root+offset);try{g.poly.triggerAttackRelease(freq,sig.dur,t)}catch(_){}t+=sig.gap})}window.KOBTransition={play:play,signatures:SIG,preview(arch){play(arch)}}})();
+</script>
 </body></html>
 
