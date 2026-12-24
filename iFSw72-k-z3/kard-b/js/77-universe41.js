@@ -10,6 +10,7 @@
         {title:'a€OEM', url:'apps/universo/%C3%B0%C5%B8%C2%A6%E2%80%A0%E2%8A%95OEM-.html', icon:'⊕', description:'Espaço da Mente · Fractal 369'},
                 {title:'Nanai Scroll', url:'apps/universo/nanai.html', icon:'▣'},
         {title:'Dual Kard Mônada', url:'apps/universo/monada.html', icon:'◈'},
+        {title:'CTDI · MetaLux', url:'apps/universo/ctdi.html', icon:'∆', description:'Busca documental local e voz'},
         {title:'Domrii Slice 939', url:'apps/universo/slice.html', icon:'[=]'},
         {title:'EnterTeMents', url:'apps/universo/entertainments.html', icon:'◇'},
         {title:'Domrii Almas Líber', url:'apps/universo/domrii.html', icon:'∆'},
