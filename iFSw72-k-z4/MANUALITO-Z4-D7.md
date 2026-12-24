@@ -4,6 +4,14 @@
 
 **Release:** Z4 completa, construída a partir da árvore Z3 `7a4c40a015dffae2bd39ae2cf0e0e647e3fcf05d`. A Z3 permanece no lugar. Não é um patch: descompacte a pasta inteira.
 
+## Z4.1 · Correção de voz em iframes
+
+- Texto Book é um formatador, não possui sintetizador próprio: a voz vem do iFSw e a leitura começa no bloco clicado da prévia.
+- Na aba, o controle **Voz · iFSw** força a leitura pelo host; **Voz · Doc** reserva a fala para o documento; **Voz · Auto** detecta o leitor. O catálogo agora classifica os apps da pasta e corrige a classificação automática antiga, sem apagar as abas.
+- Mônada, Nanai, CTDI, 78Frames e os demais leitores conhecidos mantêm sua própria política de voz, sem adicionar um segundo motor.
+- Em um iframe com outra origem (inclusive www.infodose.com.br versus kodux78k.github.io), o navegador impede o acesso ao texto. A leitura só funciona se o documento tiver leitor próprio ou a ponte cooperativa já autorizada. Trusted não altera a regra de mesma origem.
+- Se houver ruído durante a narração, teste com SFX desligado, mantendo TTS ativo. O efeito de transição por arquétipo foi preservado; sem a gravação do ruído não é possível distinguir efeito sonoro de artefato da voz nativa.
+
 ## 0x03 · DETECTAR
 
 Os sintomas têm três áreas diferentes. Interrupção de TTS pode ser causada por concorrência entre documentos, evento duplicado ou cancelamento; não há medição de Safari que prove uma causa exclusiva. A abertura automática da Mônada e os retries de fala foram removidos do fluxo de boot revisado. O restore agora compara snapshots local/IndexedDB e evita salvar quando o cofre não pôde ser confirmado. O catálogo 78F monta miniaturas sem requisitar imagens inativas; somente o BG selecionado é ativado.

@@ -163,7 +163,7 @@
     `;
 
     const frame=win.querySelector('.win-frame');
-    frame.dataset.ttsOwner=activeTab?.ttsOwner||'auto';
+    if(global.Delta41TTS)global.Delta41TTS.bind(frame,activeTab);else frame.dataset.ttsOwner=activeTab?.ttsOwner||'auto';
     if(src.startsWith('data:text/html;charset=utf-8,')) C.mountTab(frame,activeTab||{url:src});
     else if(s.srcdoc!=null){C.frameBridge.mount(frame,s.srcdoc);}else C.mountTab(frame,activeTab?.url===src?activeTab:{url:src});
     return win;

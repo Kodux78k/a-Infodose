@@ -4,7 +4,7 @@
   (function KOB_BUS(global) {
     'use strict';
 
-    const VERSION = 'KOB-BUS.v2.0.0-archetype-Delta75';
+    const VERSION = 'KOB-BUS.v2.0.1-Z4-iframe';
     const CONFIG = {
       debug: false,
       enabled: true,
@@ -195,9 +195,12 @@
           // A complete nested iFSw owns its own click reader; do not speak twice.
           if (!window.Delta41TTS.allow(iframe,event)) return;
           if (!event.isTrusted || event.target?.closest?.('[data-tts-ignore],[data-kob-ignore]')) return;
-          if (global.KOBLLUX?.readClick?.(event.target, iframe)) return;
-          if (!event.target?.closest?.('button,[data-speak],[data-kob-tts],a,[role=button]')) return;
-          const text = extractText(event.target);
+          try{if(global.KOBLLUX?.readClick?.(event.target, iframe))return;}catch(err){log('Leitor de bloco indisponível',err);}
+          const el=event.target;
+          const control=el?.closest?.('button,[data-speak],[data-kob-tts],a,[role=button]');
+          const plain=el?.nodeType===1&&!['HTML','BODY','MAIN','SECTION','ARTICLE'].includes(el.tagName)&&!el.closest?.('[contenteditable]:not([contenteditable=false])')&&Array.from(el.childNodes||[]).some(n=>n.nodeType===3&&cleanText(n.textContent));
+          if(!control&&!plain)return;
+          const text = extractText(el);
           if (!text) return;
           speak(text, { source: 'same-origin', iframe: frameId(iframe), url: iframe.src });
         }, true);

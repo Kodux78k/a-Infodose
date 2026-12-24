@@ -100,7 +100,7 @@
   function mountTab(frame, tab) {
     if (!frame || !tab) return;
     const url = tab.url || 'about:blank';
-    frame.dataset.ttsOwner = tab.ttsOwner || 'auto';
+    if(global.Delta41TTS)global.Delta41TTS.bind(frame,tab);else frame.dataset.ttsOwner=tab.ttsOwner||'auto';
     if(!validURL(url)){C.frameBridge.clear(frame);frame.setAttribute('sandbox','');frame.dataset.ifswTrust='error';frame.removeAttribute('src');frame.srcdoc='<p>URL não permitida.</p>';return;}
     if (url.startsWith('data:text/html;charset=utf-8,')) {
       try { C.frameBridge.mount(frame,decodeURIComponent(url.slice('data:text/html;charset=utf-8,'.length)),tab); return; } catch(e){console.warn('IFSW: falha no Frame Bridge',e);C.frameBridge.clear(frame);frame.setAttribute('sandbox','');frame.dataset.ifswTrust='error';frame.removeAttribute('src');frame.srcdoc='<p>Falha ao renderizar documento. Abra novamente a aba.</p>';return;}
@@ -143,6 +143,7 @@
       title: entry.title || entry.url.replace(/^https?:\/\//, '').split('/')[0] || 'Nova Aba',
       fav: false,
       ...(entry.ttsOwner ? {ttsOwner:entry.ttsOwner} : {}),
+      ...(entry.ttsOwnerExplicit===true?{ttsOwnerExplicit:true}:{}),
       ...(entry.kind === 'document' ? {kind:'document', filename:entry.title, ...(entry.format ? {format:entry.format} : {}), ...(entry.docId ? {docId:entry.docId} : {}), ...(typeof entry.originalText==='string'?{originalText:entry.originalText}:{})} : {})
     }));
     if (!added.length) return [];
@@ -186,6 +187,7 @@
     if (!tab) return;
     if (!validURL(newUrl)) return;
     C.frameBridge.revoke(tab);
+    if(tab.url!==newUrl){delete tab.ttsOwner;delete tab.ttsOwnerExplicit;}
     tab.url = newUrl;
     delete tab.kind; delete tab.filename; delete tab.docId; delete tab.format; delete tab.originalText;
     tab.title = newUrl.replace(/^https?:\/\//, '').split('/')[0] || 'Nova Aba';

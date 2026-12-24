@@ -31,7 +31,7 @@
             const url = new URL(data.url);
             const bundled = url.href.startsWith(new URL('apps/',document.baseURI).href);
             if ((!['https:','http:'].includes(url.protocol) && !(location.protocol==='file:' && url.protocol==='file:' && bundled)) || url.username || url.password) throw Error('URL inválida');
-            entry = {url:url.href, title:name, ...(bundled ? {ttsOwner:'document'} : {})};
+            entry = {url:url.href, title:name, ...(bundled ? {ttsOwner:window.Delta41TTS.defaultMode(url.href)} : {})};
         } else if (data.kind === 'pdf') {
             if (!/^data:application\/pdf;base64,[A-Za-z0-9+/=]+$/.test(data.url) || data.url.length > 28e6) throw Error('PDF inválido ou acima de 20 MB');
             const safe = name.replace(/[&<>"']/g,'_');

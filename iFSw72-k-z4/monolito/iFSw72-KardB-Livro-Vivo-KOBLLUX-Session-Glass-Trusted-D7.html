@@ -3,7 +3,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b1020" id="metaThemeColor">
-  <title>KOB × iFSw FULL Δ72 · Fusion Safe · Z4</title>
+  <title>KOB × iFSw FULL Δ72 · Fusion Safe · Z4.1</title>
   <link rel="icon" type="image/svg+xml" sizes="192x192" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22192%22%20height%3D%22192%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%228%22%20fill%3D%22%23132034%22%2F%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2216%22%20r%3D%228%22%20fill%3D%22%2381d8d0%22%2F%3E%3C%2Fsvg%3E">
   <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22192%22%20height%3D%22192%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%228%22%20fill%3D%22%23132034%22%2F%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2216%22%20r%3D%228%22%20fill%3D%22%2381d8d0%22%2F%3E%3C%2Fsvg%3E">
 
@@ -5322,11 +5322,6 @@ if(global.IFSWCore) return;
     scheduleSave();
   }
 
-  function isBundledNebulaURL(value) {
-    try { return new URL(value, document.baseURI).href === new URL('apps/universo/78NP.html', document.baseURI).href; }
-    catch (_) { return false; }
-  }
-  C.isBundledNebulaURL = isBundledNebulaURL;
   function validURL(value) {
     if (typeof value === 'string' && value.startsWith('data:text/html;charset=utf-8,')) return true;
     if (typeof value !== 'string' || !value.trim()) return false;
@@ -5378,7 +5373,7 @@ if(global.IFSWCore) return;
     const frame = state.activeWindow.querySelector('.win-frame');
     let currentUrl = activeTab?.url || frame?.getAttribute('src') || '';
     try {
-      if (C.frameBridge.source(frame)==null && !frame?.hasAttribute('srcdoc') && frame?.contentWindow?.location?.href && frame.contentWindow.location.href !== 'about:blank') {
+      if (C.frameBridge.source(frame)==null && frame?.contentWindow?.location?.href && frame.contentWindow.location.href !== 'about:blank') {
         currentUrl = frame.contentWindow.location.href;
       }
     } catch (_) {}
@@ -5394,26 +5389,8 @@ if(global.IFSWCore) return;
   function mountTab(frame, tab) {
     if (!frame || !tab) return;
     const url = tab.url || 'about:blank';
-    frame.dataset.ttsOwner = tab.ttsOwner || 'auto';
+    if(global.Delta41TTS)global.Delta41TTS.bind(frame,tab);else frame.dataset.ttsOwner=tab.ttsOwner||'auto';
     if(!validURL(url)){C.frameBridge.clear(frame);frame.setAttribute('sandbox','');frame.dataset.ifswTrust='error';frame.removeAttribute('src');frame.srcdoc='<p>URL não permitida.</p>';return;}
-    // Δ7: app original 78NP incluído no monólito. A aba mantém a URL canônica;
-    // a Gallery antiga e os demais endereços continuam com a navegação original.
-    try {
-      const bundledURL = new URL('apps/universo/78NP.html', document.baseURI);
-      if (new URL(url, document.baseURI).href === bundledURL.href) {
-        const bundled = JSON.parse(document.getElementById('g39-payloads').textContent)['78NP'];
-        if (bundled) {
-          C.frameBridge.clear(frame);
-          frame.removeAttribute('sandbox');
-          frame.removeAttribute('src');
-          frame.dataset.ttsOwner = 'document';
-          const base = document.createElement('base');
-          base.href = bundledURL.href;
-          frame.srcdoc = bundled.replace(/<head(?:\s[^>]*)?>/i, match => match + base.outerHTML);
-          return;
-        }
-      }
-    } catch (error) { console.warn('[KOB Session Glass] Nébula:', error); }
     if (url.startsWith('data:text/html;charset=utf-8,')) {
       try { C.frameBridge.mount(frame,decodeURIComponent(url.slice('data:text/html;charset=utf-8,'.length)),tab); return; } catch(e){console.warn('IFSW: falha no Frame Bridge',e);C.frameBridge.clear(frame);frame.setAttribute('sandbox','');frame.dataset.ifswTrust='error';frame.removeAttribute('src');frame.srcdoc='<p>Falha ao renderizar documento. Abra novamente a aba.</p>';return;}
     }
@@ -5455,6 +5432,7 @@ if(global.IFSWCore) return;
       title: entry.title || entry.url.replace(/^https?:\/\//, '').split('/')[0] || 'Nova Aba',
       fav: false,
       ...(entry.ttsOwner ? {ttsOwner:entry.ttsOwner} : {}),
+      ...(entry.ttsOwnerExplicit===true?{ttsOwnerExplicit:true}:{}),
       ...(entry.kind === 'document' ? {kind:'document', filename:entry.title, ...(entry.format ? {format:entry.format} : {}), ...(entry.docId ? {docId:entry.docId} : {}), ...(typeof entry.originalText==='string'?{originalText:entry.originalText}:{})} : {})
     }));
     if (!added.length) return [];
@@ -5498,6 +5476,7 @@ if(global.IFSWCore) return;
     if (!tab) return;
     if (!validURL(newUrl)) return;
     C.frameBridge.revoke(tab);
+    if(tab.url!==newUrl){delete tab.ttsOwner;delete tab.ttsOwnerExplicit;}
     tab.url = newUrl;
     delete tab.kind; delete tab.filename; delete tab.docId; delete tab.format; delete tab.originalText;
     tab.title = newUrl.replace(/^https?:\/\//, '').split('/')[0] || 'Nova Aba';
@@ -6192,7 +6171,7 @@ if(global.IFSWCore) return;
     input?.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); applyLocalUrl(); } });
 
     const frame = win.querySelector('.win-frame');
-    if(frame) frame.dataset.ttsOwner=getActiveTab(win)?.ttsOwner||'auto';
+    if(frame){if(global.Delta41TTS)global.Delta41TTS.bind(frame,getActiveTab(win));else frame.dataset.ttsOwner=getActiveTab(win)?.ttsOwner||'auto';}
     bindFrame(win, frame);
     const active = getActiveTab(win);
     if (frame && active?.url && (active.url.startsWith('data:text/html;charset=utf-8,') ? C.frameBridge.source(frame)==null : !frame.hasAttribute('srcdoc') && frame.getAttribute('src') !== active.url)) C.mountTab(frame, active);
@@ -6436,7 +6415,7 @@ if(global.IFSWCore) return;
     `;
 
     const frame=win.querySelector('.win-frame');
-    frame.dataset.ttsOwner=activeTab?.ttsOwner||'auto';
+    if(global.Delta41TTS)global.Delta41TTS.bind(frame,activeTab);else frame.dataset.ttsOwner=activeTab?.ttsOwner||'auto';
     if(src.startsWith('data:text/html;charset=utf-8,')) C.mountTab(frame,activeTab||{url:src});
     else if(s.srcdoc!=null){C.frameBridge.mount(frame,s.srcdoc);}else C.mountTab(frame,activeTab?.url===src?activeTab:{url:src});
     return win;
@@ -6936,26 +6915,83 @@ window.KOBBeauty={version:'7.8-patched',render,beautify,css:CSS,markdownToHTML:r
 
 
 </script>
-  <script data-id="d41-tts-guard" data-source="assets/tts-guard.js">
-/* Δ41 · TTS ownership. Do not forward document-owned speech back into the parent. */
+  <script data-id="d41-tts-guard" data-source="assets/tts-guard.js">/* Δ7.4.1 · TTS ownership: passive documents inherit the session; active readers keep their voice. */
 (() => {
     'use strict';
     if (window.Delta41TTS) return;
     const seen = new WeakSet();
+    const ownApps = new Set([
+      'universo/monada.html','universo/nanai.html','universo/ctdi.html',
+      'universo/78F.html','universo/78Frames.html','universo/slice.html',
+      'universo/dual-OEM-monolith.html','universo/aufabetty_output_v12bkup.html',
+      'universo/Nebula-Player-Slicer-Acoes-Rapidas.html','universo/Nebula-Pro-Slicer-Acoes-Rapidas.html'
+    ]);
+    const passiveApps = new Set([
+      'workspace-home.html','workspace-home-v2.html','universo/Texto-book.html',
+      'universo/domrii.html','universo/entertainments.html','universo/nebula.html',
+      'universo/LS-basic.html','universo/Receitas-Maria-Antonieta.html',
+      'universo/SeÃ§Ã£o_1TTS.html','universo/ðŸ¦†⊕OEM-.html'
+    ]);
+    const validMode = m => ['auto','document','session'].includes(m) ? m : 'auto';
+    function defaultMode(url) {
+      try {
+        const base = new URL('apps/',document.baseURI), u = new URL(url,document.baseURI);
+        if(u.origin!==base.origin || !u.pathname.startsWith(base.pathname)) return 'auto';
+        const path = decodeURIComponent(u.pathname.slice(base.pathname.length));
+        return ownApps.has(path)?'document':passiveApps.has(path)?'session':'auto';
+      } catch (_) { return 'auto'; }
+    }
+    function modeFor(tab) {
+      if(!tab) return 'auto';
+      const mode=validMode(tab.ttsOwner);
+      if(tab.ttsOwnerExplicit===true || mode==='session') return mode;
+      return defaultMode(tab.url);
+    }
+    function bind(frame,tab) {
+      if(!frame) return;
+      frame.dataset.ttsOwner=modeFor(tab);
+      frame.dataset.ttsOwnerExplicit=tab?.ttsOwnerExplicit===true?'1':'0';
+      frame.dataset.ttsOwnerUrl=tab?.url||'';
+    }
+    function docPolicy(win) {
+      try {
+        const doc=win.document;
+        const p=doc.documentElement.dataset.ttsOwner || doc.body?.dataset.ttsOwner;
+        return p==='session'||p==='document'?p:null;
+      } catch (_) {return null;}
+    }
     function localOwner(win) {
         try {
             const doc = win.document;
-            const policy = doc.documentElement.dataset.ttsOwner || doc.body?.dataset.ttsOwner;
+            const policy=docPolicy(win);
             if (policy === 'session') return false;
             if (policy === 'document') return true;
-            return Boolean(win.IFSWCore || win.KOBLLUX?.readClick || win.KOBBus || win.DualTTS || win.TrinityTTS || doc.querySelector('[data-tts-owner="document"]'));
+            // A switch by itself (DualTTS) is not a reader.
+            return Boolean(win.IFSWCore || typeof win.KOBLLUX?.readClick==='function' ||
+              typeof win.KOBBus?.speak==='function' || typeof win.TrinityTTS?.speak==='function' ||
+              win.KOBMediaPeer?.stopOwned || doc.querySelector('[data-tts-owner="document"]'));
         } catch (_) { return false; }
     }
     function owns(frame) {
         if (!frame) return false;
-        if (frame.dataset.ttsOwner === 'document') return true;
-        if (frame.dataset.ttsOwner === 'session') return false;
-        return localOwner(frame.contentWindow);
+        const w=frame.contentWindow;
+        let mode=validMode(frame.dataset.ttsOwner);
+        if(frame.dataset.ttsOwnerExplicit!=='1'){
+          // Read the actual same-origin location, not a stale URL from a previous navigation.
+          let actual;
+          try{actual=w.location.href;}catch(_){}
+          if(actual && actual!=='about:blank' && !/^(data:|blob:)/.test(actual)){
+            const current=defaultMode(actual), declared=docPolicy(w);
+            if(declared) mode=declared;
+            else if(current!=='auto') mode=current;
+            else if(frame.dataset.ttsOwnerUrl && new URL(frame.dataset.ttsOwnerUrl,document.baseURI).href!==actual) mode='auto';
+            // Legacy document ownership must never silence a passive same-origin reader.
+            else if(mode==='document'&&!localOwner(w))mode='auto';
+          }
+        }
+        if (mode === 'document') return true;
+        if (mode === 'session') return false;
+        return localOwner(w);
     }
     function allow(frame, event) {
         if (owns(frame)) return false;
@@ -6965,9 +7001,8 @@ window.KOBBeauty={version:'7.8-patched',render,beautify,css:CSS,markdownToHTML:r
         }
         return true;
     }
-    window.Delta41TTS = {owns, allow, localOwner};
+    window.Delta41TTS = {owns, allow, localOwner,defaultMode,modeFor,bind,version:'7.4.1'};
 })();
-
 </script>
 <script data-id="d41-document-render" data-source="assets/document-render.js">
 
@@ -8194,7 +8229,7 @@ const HEADER=document.getElementById("main-header");const MAIN=document.getEleme
   (function KOB_BUS(global) {
     'use strict';
 
-    const VERSION = 'KOB-BUS.v2.0.0-archetype-Delta75';
+    const VERSION = 'KOB-BUS.v2.0.1-Z4-iframe';
     const CONFIG = {
       debug: false,
       enabled: true,
@@ -8385,9 +8420,12 @@ const HEADER=document.getElementById("main-header");const MAIN=document.getEleme
           // A complete nested iFSw owns its own click reader; do not speak twice.
           if (!window.Delta41TTS.allow(iframe,event)) return;
           if (!event.isTrusted || event.target?.closest?.('[data-tts-ignore],[data-kob-ignore]')) return;
-          if (global.KOBLLUX?.readClick?.(event.target, iframe)) return;
-          if (!event.target?.closest?.('button,[data-speak],[data-kob-tts],a,[role=button]')) return;
-          const text = extractText(event.target);
+          try{if(global.KOBLLUX?.readClick?.(event.target, iframe))return;}catch(err){log('Leitor de bloco indisponível',err);}
+          const el=event.target;
+          const control=el?.closest?.('button,[data-speak],[data-kob-tts],a,[role=button]');
+          const plain=el?.nodeType===1&&!['HTML','BODY','MAIN','SECTION','ARTICLE'].includes(el.tagName)&&!el.closest?.('[contenteditable]:not([contenteditable=false])')&&Array.from(el.childNodes||[]).some(n=>n.nodeType===3&&cleanText(n.textContent));
+          if(!control&&!plain)return;
+          const text = extractText(el);
           if (!text) return;
           speak(text, { source: 'same-origin', iframe: frameId(iframe), url: iframe.src });
         }, true);
@@ -8633,15 +8671,15 @@ next();return true;}
 function frame(){return G.IFSWCore?.state.activeWindow?.querySelector('.win-frame')||document.getElementById('frame')||document.querySelector('iframe');}
 const tools=G.KOBBlockTools;
 function syncReader(){const el=document.getElementById('tts-status');if(el)el.textContent=state.blocks.length?`${Math.min(state.currentBlockIdx+1,state.blocks.length)}/${state.blocks.length}`:'0/0';const btn=document.getElementById('btn-play');if(btn)btn.textContent=reading?'■':'▶';state.reading=reading;}
-function rootOf(doc){return doc===document?(document.querySelector('.content')||document.body):doc.body;}
-function rebuildBlocks(){stop();readerFrame=frame();try{readerDoc=readerFrame?.contentDocument||null;}catch(_){readerDoc=null;}remote=false;if(!readerDoc){readerFrame=null;readerDoc=document;}readerTab=readerFrame?G.IFSWCore?.getActiveTab(readerFrame.closest('.session-window'))?.id:null;state.blocks=tools.scan(readerDoc,rootOf(readerDoc));state.currentBlockIdx=0;syncReader();return state.blocks;}
+function rootOf(doc){return doc===document?(document.querySelector('.content')||document.body):(doc.querySelector('[data-kob-book-root]')||doc.body);}
+function rebuildBlocks(){stop();readerFrame=frame();try{readerDoc=readerFrame?.contentDocument||null;}catch(_){readerDoc=null;}remote=false;if(!readerDoc){readerFrame=null;readerDoc=document;}const w=readerFrame?.closest('.session-window');readerTab=w?G.IFSWCore?.getActiveTab(w)?.id:null;state.blocks=tools.scan(readerDoc,rootOf(readerDoc));state.currentBlockIdx=0;syncReader();return state.blocks;}
 let marked=null,original=null;function hide(){if(marked&&original){marked.style.outline=original.outline;marked.style.outlineOffset=original.offset;marked.style.borderRadius=original.radius;}marked=null;original=null;if(remote&&readerFrame&&G.IFSWCore.getActiveTab(readerFrame.closest('.session-window'))?.id===readerTab)G.IFSWCore?.frameBridge.mark(readerFrame,-1,'');}
 function show(n){hide();if(remote){if(!readerSourceKey&&readerFrame&&G.IFSWCore.getActiveTab(readerFrame.closest('.session-window'))?.id===readerTab)G.IFSWCore?.frameBridge.mark(readerFrame,state.currentBlockIdx,current().color);return;}if(!n?.style)return;marked=n;original={outline:n.style.outline,offset:n.style.outlineOffset,radius:n.style.borderRadius};n.style.outline='2px solid '+current().color;n.style.outlineOffset='2px';n.style.borderRadius='6px';}
 function validReader(){if(!readerFrame)return true;if(!readerFrame.isConnected)return false;const w=readerFrame.closest('.session-window');if(w?.dataset.suspended==='true'||w?.classList.contains('minimized'))return false;if(remote) return !!w && G.IFSWCore.getTabData(w).tabs.some(t=>t.id===readerTab&&t.url===readerURL);if(readerTab&&G.IFSWCore.getActiveTab(w)?.id!==readerTab)return false;try{return remote||readerFrame.contentDocument===readerDoc;}catch(_){return remote;}}
 function runBlock(ticket){if(ticket!==readerGen||!reading)return;if(!validReader()||!G.DualTTS?.get()||G.KOBBus?.clickMode==='off')return stop();while(state.currentBlockIdx<state.blocks.length){const n=state.blocks[state.currentBlockIdx],t=remote?n:(n?.isConnected?tools.text(n):'');if(t){const w=readerFrame?.closest('.session-window');if(w)G.IFSWCore?.touchSession(w.id);syncReader();show(n);const go=()=>{if(ticket!==readerGen||!reading)return;state.currentBlockIdx++;runBlock(ticket);};if(!say(t,{reader:true,onstart:()=>{if(ticket===readerGen)show(n);},onend:go,onerror:()=>{if(ticket===readerGen){if(G.__sonetoDocPlaying){readerGen++;reading=false;readerSourceKey=null;cancelSpeech();hide();syncReader();}else stop();}}}))stop();return;}state.currentBlockIdx++;}if(G.Delta65Soneto?.isPlaying()||G.__sonetoDocPlaying){readerGen++;reading=false;readerSourceKey=null;cancelSpeech();hide();syncReader();}else stop();}
 function begin(){if(!state.blocks.length||state.currentBlockIdx>=state.blocks.length||!G.DualTTS?.get()||G.KOBBus?.clickMode==='off')return false;readerGen++;cancelSpeech();reading=true;syncReader();runBlock(readerGen);return true;}
 function start(){if(!state.blocks.length||!validReader()||(!reading&&readerFrame!==frame()))rebuildBlocks();if(state.currentBlockIdx>=state.blocks.length)state.currentBlockIdx=0;return begin();}
-function readClick(target,f){if(!target?.closest||target.closest(tools.ignore)||target.closest(tools.controls))return false;const doc=target.ownerDocument;if(!doc)return false;const list=tools.scan(doc,rootOf(doc));const n=tools.pick(target,list);if(!n)return false;stop();readerFrame=f;readerDoc=doc;remote=false;readerTab=f?G.IFSWCore?.getActiveTab(f.closest('.session-window'))?.id:null;state.blocks=list;state.currentBlockIdx=list.indexOf(n);return begin();}
+function readClick(target,f){if(!target?.closest||target.closest(tools.ignore)||target.closest(tools.controls))return false;const doc=target.ownerDocument;if(!doc)return false;const list=tools.scan(doc,rootOf(doc));const n=tools.pick(target,list);if(!n)return false;stop();readerFrame=f;readerDoc=doc;remote=false;const w=f?.closest('.session-window');readerTab=w?G.IFSWCore?.getActiveTab(w)?.id:null;state.blocks=list;state.currentBlockIdx=list.indexOf(n);return begin();}
 function readRemoteBlocks(f,list,index){if(index<0||index>=list.length||!list[index])return false;stop();readerFrame=f;readerDoc=null;remote=true;readerTab=G.IFSWCore?.getActiveTab(f.closest('.session-window'))?.id;readerURL=G.IFSWCore?.getActiveTab(f.closest('.session-window'))?.url;state.blocks=list;state.currentBlockIdx=index;return begin();}
 function readStoredBlocks(list,key,w,tab){
   if(!Array.isArray(list)||!list.length)return false;
@@ -9553,12 +9591,13 @@ document.addEventListener('DOMContentLoaded',()=>{const o=document.getElementByI
         win.classList.remove('collapsed','peeked');
         const data = C.getTabData(win);
         const existing = data.tabs.find(tab => tab.url === url);
+        const ttsOwner=window.Delta41TTS.defaultMode(url);
         if (existing) C.setActiveTab(win, existing.id);
         else if (data.tabs.length === 1 && data.tabs[0].url === 'about:blank') {
-            Object.assign(data.tabs[0], {url,title:app.title,ttsOwner:'document'});
+            Object.assign(data.tabs[0], {url,title:app.title,ttsOwner});
             C.setActiveTab(win,data.tabs[0].id);
         } else {
-            const tab = C.addTabs(win,[{url,title:app.title,ttsOwner:'document'}])[0];
+            const tab = C.addTabs(win,[{url,title:app.title,ttsOwner}])[0];
             if (!tab) return;
         }
         C.bringToFront(win);
@@ -9594,7 +9633,7 @@ document.addEventListener('DOMContentLoaded',()=>{const o=document.getElementByI
     function refreshOwner() {
         const win = C.state.currentSwitcherWin || C.state.activeWindow;
         const tab = win && C.getActiveTab(win);
-        const value = tab?.ttsOwner || 'auto';
+        const value = window.Delta41TTS.modeFor(tab);
         const b = E('d41-tts-owner');
         b.textContent = 'Voz · ' + ({auto:'Auto',document:'Doc',session:'iFSw'})[value];
         b.disabled = !tab;
@@ -9606,9 +9645,10 @@ document.addEventListener('DOMContentLoaded',()=>{const o=document.getElementByI
         const tab = C.getActiveTab(win);
         if (!tab) return;
         const modes = ['auto','document','session'];
-        tab.ttsOwner = modes[(modes.indexOf(tab.ttsOwner || 'auto')+1)%3];
+        tab.ttsOwner = modes[(modes.indexOf(window.Delta41TTS.modeFor(tab))+1)%3];
+        tab.ttsOwnerExplicit=true;
         const frame = win.querySelector('.win-frame');
-        if (frame) frame.dataset.ttsOwner = tab.ttsOwner;
+        if (frame) window.Delta41TTS.bind(frame,tab);
         if (tab.ttsOwner === 'document') window.KOBLLUX?.stopSpeech();
         C.saveTabs(win);
         refreshOwner();
@@ -9888,7 +9928,7 @@ document.addEventListener('DOMContentLoaded',()=>{const o=document.getElementByI
             const url = new URL(data.url);
             const bundled = url.href.startsWith(new URL('apps/',document.baseURI).href);
             if ((!['https:','http:'].includes(url.protocol) && !(location.protocol==='file:' && url.protocol==='file:' && bundled)) || url.username || url.password) throw Error('URL inválida');
-            entry = {url:url.href, title:name, ...(bundled ? {ttsOwner:'document'} : {})};
+            entry = {url:url.href, title:name, ...(bundled ? {ttsOwner:window.Delta41TTS.defaultMode(url.href)} : {})};
         } else if (data.kind === 'pdf') {
             if (!/^data:application\/pdf;base64,[A-Za-z0-9+/=]+$/.test(data.url) || data.url.length > 28e6) throw Error('PDF inválido ou acima de 20 MB');
             const safe = name.replace(/[&<>"']/g,'_');

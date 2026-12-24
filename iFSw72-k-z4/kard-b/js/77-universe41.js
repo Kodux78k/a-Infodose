@@ -25,12 +25,13 @@
         win.classList.remove('collapsed','peeked');
         const data = C.getTabData(win);
         const existing = data.tabs.find(tab => tab.url === url);
+        const ttsOwner=window.Delta41TTS.defaultMode(url);
         if (existing) C.setActiveTab(win, existing.id);
         else if (data.tabs.length === 1 && data.tabs[0].url === 'about:blank') {
-            Object.assign(data.tabs[0], {url,title:app.title,ttsOwner:'document'});
+            Object.assign(data.tabs[0], {url,title:app.title,ttsOwner});
             C.setActiveTab(win,data.tabs[0].id);
         } else {
-            const tab = C.addTabs(win,[{url,title:app.title,ttsOwner:'document'}])[0];
+            const tab = C.addTabs(win,[{url,title:app.title,ttsOwner}])[0];
             if (!tab) return;
         }
         C.bringToFront(win);
@@ -66,7 +67,7 @@
     function refreshOwner() {
         const win = C.state.currentSwitcherWin || C.state.activeWindow;
         const tab = win && C.getActiveTab(win);
-        const value = tab?.ttsOwner || 'auto';
+        const value = window.Delta41TTS.modeFor(tab);
         const b = E('d41-tts-owner');
         b.textContent = 'Voz · ' + ({auto:'Auto',document:'Doc',session:'iFSw'})[value];
         b.disabled = !tab;
@@ -78,9 +79,10 @@
         const tab = C.getActiveTab(win);
         if (!tab) return;
         const modes = ['auto','document','session'];
-        tab.ttsOwner = modes[(modes.indexOf(tab.ttsOwner || 'auto')+1)%3];
+        tab.ttsOwner = modes[(modes.indexOf(window.Delta41TTS.modeFor(tab))+1)%3];
+        tab.ttsOwnerExplicit=true;
         const frame = win.querySelector('.win-frame');
-        if (frame) frame.dataset.ttsOwner = tab.ttsOwner;
+        if (frame) window.Delta41TTS.bind(frame,tab);
         if (tab.ttsOwner === 'document') window.KOBLLUX?.stopSpeech();
         C.saveTabs(win);
         refreshOwner();

@@ -144,7 +144,7 @@
     input?.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); applyLocalUrl(); } });
 
     const frame = win.querySelector('.win-frame');
-    if(frame) frame.dataset.ttsOwner=getActiveTab(win)?.ttsOwner||'auto';
+    if(frame){if(global.Delta41TTS)global.Delta41TTS.bind(frame,getActiveTab(win));else frame.dataset.ttsOwner=getActiveTab(win)?.ttsOwner||'auto';}
     bindFrame(win, frame);
     const active = getActiveTab(win);
     if (frame && active?.url && (active.url.startsWith('data:text/html;charset=utf-8,') ? C.frameBridge.source(frame)==null : !frame.hasAttribute('srcdoc') && frame.getAttribute('src') !== active.url)) C.mountTab(frame, active);
