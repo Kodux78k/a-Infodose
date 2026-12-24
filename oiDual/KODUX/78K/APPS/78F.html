@@ -1428,7 +1428,7 @@ body{overflow-y:auto}
         <label class="section-label"><span>Presets de Estilo</span><span>BG</span></label>
         <div class="preset-grid">
           <button class="preset-btn" data-bg-preset="ghost" onclick="applyPreset('ghost')">Fantasma</button>
-          <button class="preset-btn active" data-bg-preset="vivid" onclick="applyPreset('vivid')">Vívido</button>
+          <button class="preset-btn" data-bg-preset="vivid" onclick="applyPreset('vivid')">Vívido</button>
           <button class="preset-btn" data-bg-preset="deep" onclick="applyPreset('deep')">Profundo</button>
         </div>
       </div>
@@ -1660,8 +1660,10 @@ body{overflow-y:auto}
         list[idx].name = name || list[idx].name || 'background';
       }
 
+      const selectedIndex = list.findIndex(item=>item?.data===url);
+      list.forEach((item,i)=>{if(item)item.active=i===selectedIndex});
       setBgList(list);
-      const activeIndex = list.findIndex(item => item.active);
+      const activeIndex = selectedIndex;
       localStorage.setItem(KEYS.active, activeIndex >= 0 ? String(activeIndex) : '');
       emitBgStorageChange(KEYS.active);
       renderLibrary();
@@ -1749,7 +1751,10 @@ body{overflow-y:auto}
       }
 
       const count = el('libCount');
-      if (count) count.textContent = String(getBgList().length);
+      if (count) count.textContent = String(catalogItems().length);
+      const op=Number(state.opacity??18),blend=state.blend||'overlay';
+      const presets={ghost:[10,'luminosity'],vivid:[35,'overlay'],deep:[50,'multiply']};
+      document.querySelectorAll('[data-bg-preset]').forEach(btn=>{const p=presets[btn.dataset.bgPreset];btn.classList.toggle('active',!!p&&p[0]===op&&p[1]===blend)});
 
       renderLibrary();
     }
@@ -1805,6 +1810,7 @@ body{overflow-y:auto}
       const opened=el('drawerPanel').classList.toggle('active');
       const btn=el('cockpit78K');
       btn?.setAttribute('aria-expanded',String(opened));
+      renderLibrary();
     };
 
     window.updateBgAttr = function(type, val) {
@@ -1885,32 +1891,31 @@ body{overflow-y:auto}
       }
     };
 
-    function saveCurrentFrameToLibrary() {
-      catalogo78Frames.forEach(f => upsertBg(f.imagemSrc, f.tituloNormal.trim() + f.tituloDestaque));
+    function catalogItems() {
+      const list=getBgList().filter(item=>item?.data).slice();
+      for(const f of catalogo78Frames) if(!list.some(item=>item.data===f.imagemSrc))
+        list.push({data:f.imagemSrc,name:f.tituloNormal.trim()+f.tituloDestaque});
+      return list;
     }
 
     function renderLibrary() {
-      const items = getBgList();
-      const activeUrl = getActiveBg().url;
-      const container = el('thumb-list');
-      if (!container) return;
-
-      el('libCount').textContent = String(items.length);
-
-      container.innerHTML = items.map(item => `
-        <div class="thumb-item ${item.data === activeUrl ? 'active' : ''}"
-             style="background-image:url('${item.data}')"
-             title="${(item.name || 'background').replace(/"/g,'&quot;')}"
-             data-url="${encodeURIComponent(item.data)}">
-        </div>
-      `).join('');
-
-      container.querySelectorAll('.thumb-item').forEach(node => {
-        node.onclick = () => {
-          const url = decodeURIComponent(node.dataset.url || '');
-          setActiveBgByUrl(url);
-        };
-      });
+      const container=el('thumb-list');
+      if(!container)return;
+      const items=catalogItems(),activeUrl=getActiveBg().url;
+      el('libCount').textContent=String(items.length);
+      // Keep original thumbnail visuals; only materialize them when opening the drawer.
+      if(!el('drawerPanel')?.classList.contains('active')){container.replaceChildren();return;}
+      container.replaceChildren();
+      for(const item of items){
+        const node=document.createElement('button');
+        node.type='button';node.className='thumb-item'+(item.data===activeUrl?' active':'');
+        node.title=item.name||'Background';
+        node.setAttribute('aria-label',node.title);
+        node.setAttribute('aria-pressed',String(item.data===activeUrl));
+        node.style.backgroundImage='url('+JSON.stringify(item.data)+')';
+        node.onclick=()=>applyBg(item.data,item.name||'background',true);
+        container.append(node);
+      }
     }
 
     function initSwipe() {
@@ -2224,12 +2229,11 @@ body{overflow-y:auto}
     window.renderFX = renderFX;
 
     window.addEventListener('DOMContentLoaded', () => {
-      saveCurrentFrameToLibrary();
-      renderFrame(0);
-      applyPreset('vivid');
-
-      const initialBg = catalogo78Frames[0].imagemSrc;
-      applyBg(initialBg, catalogo78Frames[0].tituloNormal.trim() + catalogo78Frames[0].tituloDestaque, true);
+      // Read existing BG on entry; never auto-activate a preset or a catalog image.
+      const active=getActiveBg().url;
+      const index=catalogo78Frames.findIndex(f=>f.imagemSrc===active);
+      currentIndex=index>=0?index:0;
+      renderFrame(currentIndex);
 
       updateFXLabels();
       bindFXControls();
@@ -2240,8 +2244,7 @@ body{overflow-y:auto}
       window.di_syncBgFromStorage = syncFromStorage;
       window.di_renderBgPanel = renderLibrary;
 
-      loadCurrentFrameToFX();
-
+      // FX preview is loaded explicitly from the existing FX control.
       bindEvents();
       startPollingFallback();
     });
