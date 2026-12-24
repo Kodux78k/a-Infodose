@@ -350,6 +350,18 @@ body{overflow-y:auto}
 #outputContainer > .para-block.motor78k-native > summary{padding:16px 24px;display:flex;align-items:center;justify-content:space-between}
 #outputContainer[data-render-mode="human"] > .para-block.motor78k-native,#outputContainer[data-render-mode="human"] > .para-block.motor78k-native[open]{background:transparent;border:0;box-shadow:none;border-radius:0}
 #outputContainer[data-render-mode="human"] > .para-block.motor78k-native > summary{display:none}
+
+/* Text Book projection only; Máquina remains native details and export unchanged. */
+#outputContainer[data-render-mode="human"]:has(>.textbook78K)>.para-block{display:none}
+#outputContainer>.textbook78K{min-width:0;max-width:100%;font:inherit;line-height:1.65;overflow-wrap:anywhere;padding:4px 0;}
+#outputContainer>.textbook78K h2,#outputContainer>.textbook78K h3,#outputContainer>.textbook78K h4{font-size:clamp(1rem,4vw,1.35rem);line-height:1.35;margin:1em 0 .45em;color:var(--kob-voice-primary,currentColor)}
+#outputContainer>.textbook78K p{margin:.65em 0;white-space:pre-wrap}
+#outputContainer>.textbook78K ul,#outputContainer>.textbook78K ol{padding-inline-start:1.5em;margin:.7em 0}
+#outputContainer>.textbook78K blockquote{margin:.7em 0;padding:.6em .9em;border-inline-start:3px solid var(--kob-voice-primary,currentColor);background:var(--kob-voice-bg-soft,transparent)}
+#outputContainer>.textbook78K .textbook-table{overflow-x:auto;max-width:100%;margin:.8em 0}
+#outputContainer>.textbook78K table{border-collapse:collapse;width:100%}
+#outputContainer>.textbook78K :is(th,td){padding:.55em;border:1px solid color-mix(in srgb,currentColor 20%,transparent);text-align:left;vertical-align:top}
+#outputContainer>.textbook78K pre{white-space:pre;overflow:auto;max-width:100%;padding:.75em;border-radius:12px;background:var(--kob-voice-bg-soft,transparent);font-size:.82em}
 </style>
 <div class="container">
     <!-- Bloco Principal (Agora é um Acordeão) -->
@@ -535,7 +547,7 @@ body{overflow-y:auto}
       <span class="native-output-heading" role="heading" aria-level="2">📜 Fractais Processados</span>
       <span class="indicator" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg></span>
     </summary>
-    <button type="button" id="humanMode78K" class="human-mode-78k" aria-label="Alternar modo humano e máquina" aria-pressed="false" title="Alternar visualização; exportação original preservada" data-tts-ignore data-kob-ignore>Máquina · trocar</button>
+    <button type="button" id="humanMode78K" class="human-mode-78k" aria-label="Alternar modo humano e máquina" aria-pressed="false" title="Alternar visualização; copiar e baixar seguem o modo ativo" data-tts-ignore data-kob-ignore>Máquina · trocar</button>
 
     <div class="collapsible-body">
 
@@ -939,6 +951,267 @@ luxara: "Luxara",
       dom.input.focus();showToast('Texto colado.');
     }catch(_){showToast('Toque e segure no campo para colar.',true);dom.input?.focus();}
   });
+  function sentenceEnd(text, index) {
+    const ch = text[index];
+    if (ch !== "." && ch !== "!" && ch !== "?" && ch !== "…") return false;
+
+    const prev = text[index - 1] || "";
+    const next = text[index + 1] || "";
+
+    // Não quebra números decimais ou seções (ex: 3.1, 3.2)
+    if (/\d/.test(prev) && /\d/.test(next)) return false;
+
+    // Não quebra URLs ou extensões de arquivo (ex: youtube.com, arquivo.mp3)
+    if (ch === "." && /[a-zA-Z0-9_-]/.test(prev) && /[a-zA-Z0-9_-]/.test(next)) return false;
+
+    // Não quebra reticências (...) no meio
+    if (ch === "." && (prev === "." || next === ".")) return false;
+
+    return true;
+  }
+
+  function isStructuralLine(line) {
+    const trimmed = line.trim();
+    if (!trimmed) return false;
+    return (
+      /^#{1,6}\s/.test(trimmed) ||           // Títulos Markdown (#, ##)
+      /^::[a-zA-Z]+/.test(trimmed) ||        // Callouts (::info, ::success)
+      /^(\[\[btn:|\[\s*[💬✨])/.test(trimmed) || // Botões e links de ação
+      /^([-*•✔]\s|\d+\.\s)/.test(trimmed) || // Listas
+      /^>/.test(trimmed) ||                  // Citações
+      /^([-—⸻─_=]{3,})$/.test(trimmed)       // Separadores visuais
+    );
+  }
+
+  function classify(text) {
+    const trimmed = text.trim();
+    if (!trimmed) return "normal";
+
+    if (/^```/.test(trimmed)) return "code";
+    if (/^#{1,6}\s/.test(trimmed)) return "heading";
+    if (/^::[a-zA-Z]+/.test(trimmed)) return "callout_md";
+    if (/^([-—⸻─_=]{3,})$/.test(trimmed)) return "divider";
+
+    let i = text.length - 1;
+    while (i >= 0 && /\s/.test(text[i])) i--;
+
+    if (i < 0) return "normal";
+    if (text[i] === "?") return "question";
+    if (text[i] === "!") return "affirmation";
+
+    return "normal";
+  }
+
+  /*
+   * Mantém o texto original intacto via slice().
+   * Protege blocos de código/ASCII (```), URLs, numeração (3.1)
+   * e linhas estruturais Markdown.
+   */
+  function buildParagraphs(text) {
+    const paragraphs = [];
+    const minWords = 4;
+
+    // Divide preservando blocos cercados por ``` (ASCII / Código)
+    const segments = text.split(/(```[\s\S]*?```)/g);
+
+    for (const segment of segments) {
+      if (!segment) continue;
+
+      // Bloco ASCII / Código intacto
+      if (segment.startsWith("```") && segment.endsWith("```") && segment.length >= 6) {
+        paragraphs.push({
+          text: segment,
+          type: "code",
+          isStructural: true
+        });
+        continue;
+      }
+
+      // Processa linha a linha para respeitar estrutura Markdown já existente
+      const lines = segment.split(/\r?\n/);
+      let buffer = "";
+
+      const flushBuffer = () => {
+        if (!buffer) return;
+        let start = 0;
+        let words = 0;
+
+        for (let i = 0; i < buffer.length; i++) {
+          if (i === 0 || /\s/.test(buffer[i - 1])) {
+            if (!/\s/.test(buffer[i])) words++;
+          }
+
+          if (!sentenceEnd(buffer, i)) continue;
+          if (words < minWords) continue;
+
+          // Inclui aspas de fechamento coladas à pontuação (ex: .” ou !”)
+          let end = i + 1;
+          while (end < buffer.length && /["”'’)\]]/.test(buffer[end])) {
+            end++;
+          }
+
+          const original = buffer.slice(start, end);
+          if (original.trim()) {
+            paragraphs.push({
+              text: original,
+              type: classify(original),
+              isStructural: false
+            });
+          }
+
+          start = end;
+          words = 0;
+        }
+
+        if (start < buffer.length) {
+          const remaining = buffer.slice(start);
+          if (remaining.trim()) {
+            paragraphs.push({
+              text: remaining,
+              type: classify(remaining),
+              isStructural: false
+            });
+          }
+        }
+
+        buffer = "";
+      };
+
+      for (let idx = 0; idx < lines.length; idx++) {
+        const line = lines[idx];
+        const withNewline = idx < lines.length - 1 ? line + "\n" : line;
+
+        if (isStructuralLine(line)) {
+          flushBuffer();
+          paragraphs.push({
+            text: line,
+            type: classify(line),
+            isStructural: true
+          });
+        } else if (!line.trim()) {
+          flushBuffer();
+        } else {
+          buffer += withNewline;
+        }
+      }
+
+      flushBuffer();
+    }
+
+    if (!paragraphs.length && text.length) {
+      paragraphs.push({
+        text,
+        type: classify(text),
+        isStructural: false
+      });
+    }
+
+    return paragraphs;
+  }
+
+  /* =========================================================
+     GERAÇÃO DE TÍTULOS
+     ========================================================= */
+  function titleFrom(text, maxWords) {
+    // Remove símbolos de decoração antes de extrair palavras para título
+    const clean = text.replace(/^[#>*\-•✔:┌┐└┘│─—⸻\s]+/, "");
+    const words = clean.match(/[a-zA-ZÀ-ÿ0-9]+/g) || [];
+    if (!words.length) return "Seção";
+
+    const first = words.slice(0, 3).join(" ");
+    const last = words.slice(-2).reverse().join(" ");
+
+    let result = first;
+    if (words.length > 3) {
+      result += " — " + last;
+    }
+
+    return result
+      .split(/\s+/)
+      .slice(0, maxWords)
+      .join(" ");
+  }
+
+
+
+
+  let bookRaw='';
+  function renderBook(){
+    dom.output.querySelector('.textbook78K')?.remove();
+    if(dom.output.dataset.renderMode!=='human'||!bookRaw)return;
+    const book=document.createElement('article');book.className='textbook78K';
+    const add=(tag,text,parent=book)=>{const n=document.createElement(tag);n.textContent=text;parent.append(n);return n};
+    const lines=bookRaw.replace(/\r\n?/g,'\n').split('\n');
+    const separator=l=>/^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(l||'');
+    let prose=[],i=0,paragraphCount=0,hasHeading=false;
+    function flush(){
+      if(!prose.length)return;
+      const parts=buildParagraphs(prose.join('\n'));prose=[];
+      for(const part of parts){
+        if(!part.text.trim())continue;
+        if(!hasHeading&&paragraphCount===0){add('h2',titleFrom(part.text,8));hasHeading=true;}
+        const node=add(part.type==='question'?'blockquote':'p',part.text.trim());
+        if(part.type==='question')node.dataset.callout='question';
+        paragraphCount++;
+      }
+    }
+    while(i<lines.length){
+      const line=lines[i],heading=line.match(/^\s*(#{1,6})\s+(.+)$/),fence=line.match(/^\s*(`{3,}|~{3,})/);
+      if(heading){flush();add('h'+Math.min(6,Math.max(2,heading[1].length)),heading[2]);hasHeading=true;i++;continue;}
+      if(fence){flush();const b=[line];i++;while(i<lines.length){const next=lines[i++];b.push(next);const f=next.trim();if(f.length>=fence[1].length&&[...f].every(c=>c===fence[1][0]))break;}add('pre',b.join('\n'));continue;}
+      if(line.includes('|')&&separator(lines[i+1])){flush();const b=[line,lines[i+1]];i+=2;while(i<lines.length&&lines[i].trim()&&lines[i].includes('|'))b.push(lines[i++]);const split=row=>{
+          row=row.trim().replace(/^\|/,'').replace(/\|$/,'');
+          const cells=[];let cell='',brackets=0,code=false;
+          for(let j=0;j<row.length;j++){
+            const ch=row[j],pair=row.slice(j,j+2);
+            if(ch==='\\'&&j+1<row.length){cell+=row[++j];continue;}
+            if(ch==='`'){code=!code;cell+=ch;continue;}
+            if(!code&&pair==='[['){brackets++;cell+=pair;j++;continue}
+            if(!code&&pair===']]'){brackets=Math.max(0,brackets-1);cell+=pair;j++;continue}
+            if(ch==='|'&&!brackets&&!code){cells.push(cell.trim());cell='';}else cell+=ch;
+          }
+          cells.push(cell.trim());return cells;
+        };
+        const rows=[split(b[0]),...b.slice(2).map(split)],count=rows[0].length;
+        if(count>1&&rows.every(r=>r.length===count)){
+          const wrap=add('div','');wrap.className='textbook-table';wrap.dataset.raw=b.join('\n');
+          const table=add('table','',wrap),thead=add('thead','',table),tr=add('tr','',thead);
+          rows[0].forEach(c=>add('th',c,tr));const tbody=add('tbody','',table);
+          for(const row of rows.slice(1)){const tr=add('tr','',tbody);row.forEach(c=>add('td',c,tr));}
+        }else add('pre',b.join('\n'));
+        continue;}
+      if(/^\s*(?:[-*+]\s+|\d+\.\s+)/.test(line)){
+        flush();const ordered=/^\s*\d+\.\s+/.test(line),list=add(ordered?'ol':'ul','');
+        while(i<lines.length&&(ordered?/^\s*\d+\.\s+/:/^\s*[-*+]\s+/).test(lines[i]))add('li',lines[i++].replace(/^\s*(?:[-*+]\s+|\d+\.\s+)/,''),list);
+        continue;
+      }
+      if(/^\s*>/.test(line)||/^\s*::\w+/.test(line)){flush();add('blockquote',line.replace(/^\s*>\s?/,''));i++;continue;}
+      if(/^\s*([-—⸻─_=])\1{2,}\s*$/.test(line)){flush();add('hr','');i++;continue;}
+      if(!line.trim())flush();else prose.push(line);
+      i++;
+    }
+    flush();dom.output.append(book);
+  }
+
+  function activeExport(){
+    if(dom.output.dataset.renderMode==='human'&&bookRaw){
+      const article=dom.output.querySelector('.textbook78K');
+      if(article){
+        const parts=[...article.children].map(n=>{
+          const tag=n.tagName.toLowerCase(),t=n.textContent;
+          if(n.dataset.raw!==undefined)return n.dataset.raw;
+          if(/^h[1-6]$/.test(tag))return '#'.repeat(Number(tag[1]))+' '+t;
+          if(tag==='blockquote')return t.split('\n').map(line=>'> '+line).join('\n');
+          if(tag==='ul'||tag==='ol')return [...n.children].map((li,i)=>(tag==='ol'?(i+1)+'. ':'- ')+li.textContent).join('\n');
+          if(tag==='hr')return '---';
+          return t;
+        });
+        return parts.join('\n\n').trim();
+      }
+      return bookRaw;
+    }
+    return localStorage.getItem('kobllux_last_result');
+  }
   function setHumanMode(human){
     dom.output.dataset.renderMode=human?'human':'machine';
     humanBtn.textContent=human?'Humano · trocar':'Máquina · trocar';
@@ -946,6 +1219,7 @@ luxara: "Luxara",
     if(human)for(const block of dom.output.querySelectorAll('.para-block')){
       block.open=true;
     }
+    renderBook();
     // A alternância é local à sessão de leitura; ao recarregar, Máquina.
   }
   humanBtn?.addEventListener('click',()=>setHumanMode(dom.output.dataset.renderMode!=='human'));
@@ -977,6 +1251,7 @@ luxara: "Luxara",
 
     stopReading();
     outputPlan = [];
+    bookRaw=text;
     dom.output.innerHTML = '';
     let resultTextForExport = "";
 
@@ -1017,6 +1292,7 @@ luxara: "Luxara",
       resultTextForExport += `${displayArchName.toUpperCase()} — ${sentence}\n\n`;
     });
 
+    renderBook();
     syncReadUI();
     localStorage.setItem('kobllux_last_result', resultTextForExport.trim());
     const total = sentences.length;
@@ -1049,7 +1325,7 @@ luxara: "Luxara",
   // copiar / limpar / download
   if (dom.copyBtn) {
     dom.copyBtn.addEventListener('click', async () => {
-      const content = localStorage.getItem('kobllux_last_result');
+      const content = activeExport();
       if (!content) { showToast("Nenhum fractal para copiar.", true); return; }
       try {
         await navigator.clipboard.writeText(content);
@@ -1067,7 +1343,7 @@ luxara: "Luxara",
   }
   if (dom.clearBtn) {
     dom.clearBtn.addEventListener('click', () => {
-      stopReading();outputPlan=[];syncReadUI();
+      stopReading();outputPlan=[];bookRaw='';syncReadUI();
       if (dom.input) dom.input.value = '';
       if (dom.output) dom.output.innerHTML = '<div class="empty-state">Sistema reiniciado. Aguardando novos dados.</div>';
       localStorage.removeItem('kobllux_last_result');
@@ -1080,13 +1356,13 @@ luxara: "Luxara",
   }
   if (dom.downloadBtn) {
     dom.downloadBtn.addEventListener('click', () => {
-      const content = localStorage.getItem('kobllux_last_result');
+      const content = activeExport();
       if (!content) { showToast("Nenhum fractal para transferir.", true); return; }
       const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `KOBLLUX_Fractais_${new Date().toISOString().slice(0,10)}.txt`;
+      a.download = `KOBLLUX_${dom.output.dataset.renderMode==='human'?'Livro':'Fractais'}_${new Date().toISOString().slice(0,10)}.${dom.output.dataset.renderMode==='human'?'md':'txt'}`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
