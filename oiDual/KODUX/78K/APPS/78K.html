@@ -22,6 +22,19 @@
  <link rel="stylesheet" href="https://kodux78k.github.io/oiDual--Y-/M0D/78K-motor/css/motor-369.css">
   
  <link rel="stylesheet" href="https://www.infodose.com.br/oiDual/KODUX/78K/a€ArX.css">
+<style id="motor78k-read-controls-style">
+/* Leitura usa o mesmo botão Motor 369 e mantém fallback local no preview sem CDN. */
+#outputVoice78K[hidden]{display:none!important}
+#outputVoice78K{display:block;margin:0 0 16px;padding:0 0 12px;border:0;border-bottom:1px solid rgba(255,255,255,.08)}
+#outputVoice78K .btn-group{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#outputVoice78K .engine-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:8px 14px;min-height:44px;border-radius:40px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.03);color:var(--text-main,inherit);font-family:'JetBrains Mono',monospace;font-weight:500;font-size:.85rem;cursor:pointer;transition:all .2s ease;backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px);white-space:nowrap}
+#outputVoice78K .engine-btn:not(:disabled):hover{border-color:var(--kob-voice-primary,#a97cff);background:rgba(255,255,255,.1);transform:translateY(-1px)}
+#outputVoice78K .engine-btn.is-active{border-color:var(--kob-voice-primary,#a97cff);background:var(--kob-voice-bg-soft,rgba(169,124,255,.2));box-shadow:0 0 6px rgba(169,124,255,.3)}
+#outputVoice78K .engine-btn:disabled{opacity:.45;cursor:default;transform:none}
+#outputVoice78K .engine-btn:focus-visible{outline:2px solid var(--kob-voice-primary,#a97cff);outline-offset:2px}
+#outputVoice78K svg{flex-shrink:0}
+@media(max-width:420px){#outputVoice78K .engine-btn{flex:1 1 auto;padding:7px 11px}}
+</style>
 </head>
 <body data-arch="kodux">
 
@@ -128,7 +141,8 @@
         <label>⚡ Motor</label>
         <div class="btn-group">
           <!-- NOVO BOTÃO NEUTRO + ÍCONES EM TODOS -->
-          <button type="button" class="engine-btn" data-engine="1" title="Estado Neutro - Sem avanço de arquétipos">⚪ Neutro</button>
+          <button type="button" class="engine-btn" data-engine="0" title="Estado Neutro - Sem avanço de arquétipos">⚪ Neutro</button>
+          <button type="button" class="engine-btn" data-engine="1" title="+1">➕1</button>
           <button type="button" class="engine-btn" data-engine="3" title="+3">➕3</button>
           <button type="button" class="engine-btn" data-engine="6" title="+6">➕6</button>
           <button type="button" class="engine-btn" data-engine="9" title="+9">➕9</button>
@@ -153,7 +167,7 @@
 
       <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
         <label>🌀 Ciclo Especial</label>
-        <button type="button" class="engine-btn" id="cycle3697">3-6-9-7: OFF</button>
+        <button type="button" class="engine-btn" id="cycle3697" aria-pressed="true">3-6-9-7: ON</button>
       </div>
     </div>
   </div>
@@ -215,6 +229,18 @@
     <div class="collapsible-body">
 
       <div class="output-wrapper">
+        <div class="engine-controls output-voice-controls" id="outputVoice78K" hidden aria-label="Leitura do texto processado">
+          <div class="btn-group">
+            <button type="button" class="engine-btn" id="readOutput78K" aria-pressed="false" disabled>
+              <svg viewBox="0 0 24 24" aria-hidden="true" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 14v-3a9 9 0 0118 0v3"/><path d="M3 14v3a2 2 0 002 2h2v-7H5a2 2 0 00-2 2zm18 0v3a2 2 0 01-2 2h-2v-7h2a2 2 0 012 2z"/></svg>
+              <span>Ouvir saída</span>
+            </button>
+            <button type="button" class="engine-btn" id="stopOutput78K" disabled>
+              <svg viewBox="0 0 24 24" aria-hidden="true" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+              <span>Parar</span>
+            </button>
+          </div>
+        </div>
 
         <div id="outputContainer" class="output-area content">
 
@@ -241,7 +267,525 @@
 </div>
 
 
-  <script src="https://kodux78k.github.io/oiDual--Y-/M0D/78K-motor/js/modules/inline-4-369.js"></script>
+  <script id="motor78k-root-d7">
+(function() {
+  // =========================================
+  // 1. ACORDEÃO (mantido original)
+  // =========================================
+  function makeCollapsible(node) {
+    if (!node || node.dataset.accordionInit) return;
+    node.dataset.accordionInit = "true";
+    const header = node.querySelector('.accordion-header');
+    const body = node.querySelector('.collapsible-body');
+    if (!header || !body) return;
+    if (!header.querySelector('.indicator')) {
+      const indicator = document.createElement('span');
+      indicator.className = 'indicator';
+      indicator.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>';
+      header.appendChild(indicator);
+    }
+    if (!node.classList.contains('is-collapsed') && !node.classList.contains('is-open')) node.classList.add('is-open');
+    if (node.classList.contains('is-collapsed')) body.style.height = '0px';
+    header.addEventListener('click', (e) => {
+      const targetTag = e.target.tagName.toLowerCase();
+      if (['input', 'select', 'button', 'textarea'].includes(targetTag)) return;
+      const isCollapsed = node.classList.contains('is-collapsed');
+      if (isCollapsed) {
+        node.classList.remove('is-collapsed');
+        node.classList.add('is-open');
+        body.style.height = body.scrollHeight + 'px';
+        body.addEventListener('transitionend', function handler(ev) {
+          if (ev.propertyName === 'height') {
+            body.style.height = 'auto';
+            body.removeEventListener('transitionend', handler);
+          }
+        });
+      } else {
+        body.style.height = body.scrollHeight + 'px';
+        void body.offsetHeight;
+        node.classList.remove('is-open');
+        node.classList.add('is-collapsed');
+        body.style.height = '0px';
+      }
+    });
+  }
+  window.KobAccordion = {
+    open: (card) => { card = (typeof card === 'string') ? document.querySelector(card) : card; if(card){ card.classList.remove('is-collapsed'); card.classList.add('is-open'); } },
+    close: (card) => { card = (typeof card === 'string') ? document.querySelector(card) : card; if(card){ card.classList.remove('is-open'); card.classList.add('is-collapsed'); } },
+    toggle: (card) => { card = (typeof card === 'string') ? document.querySelector(card) : card; card && card.querySelector('.accordion-header')?.click(); }
+  };
+  const observer = new MutationObserver((muts) => {
+    muts.forEach((m) => {
+      m.addedNodes && m.addedNodes.forEach((node) => {
+        if (!(node instanceof Element)) return;
+        if (node.matches && node.matches('.accordion')) makeCollapsible(node);
+        node.querySelectorAll && node.querySelectorAll('.accordion').forEach((el) => makeCollapsible(el));
+      });
+    });
+  });
+  if (document.body) observer.observe(document.body, { childList: true, subtree: true });
+  document.querySelectorAll('.accordion').forEach(makeCollapsible);
+
+  // =========================================
+  // 2. BASE DE ARQUÉTIPOS + USER
+  // =========================================
+  const di_userNameRaw = localStorage.getItem("di_userName") || "";
+  const userKey = di_userNameRaw.trim().toLowerCase();
+  const displayUserName = di_userNameRaw.trim() || "User";
+  
+  let ARCHETYPES_BASE = [
+  "atlas", "nova", "vitalis", "pulse", "kaos", "kodux", "lumine",
+  "aion", "kobllux", "artemis", "serena", "genus", "solus",
+  "rhea", "uno", "dual", "trinity", "infodose", "horus", "bllue",
+   "luxara",
+  "velor", "elysha", "sylon", "naira", "thenir", "eloh", "novael",
+  "aelya", "ignyra", "lumara", "kaythar", "elya", "sylla", "anamyx",
+  "yamantek", "metalux", "kd1", "koφd1", "christos",
+  "aek_dion", "aekael_domnnus", "nephesh_elyon"
+];
+
+if (userKey && !ARCHETYPES_BASE.includes(userKey)) {
+  ARCHETYPES_BASE.push(userKey);
+}
+
+const ARCHETYPES = [...ARCHETYPES_BASE];
+const VOICE_PROFILES = [{"id":"kobllux","name":"KOBLLUX","voice":"Luciana","lang":"pt-BR","rate":0.98,"pitch":0.48},{"id":"kodux","name":"KODUX","voice":"Rocko","lang":"pt-BR","rate":1,"pitch":0.07},{"id":"atlas","name":"ATLAS","voice":"Daniel","lang":"en-US","rate":1.02,"pitch":1.39},{"id":"nova","name":"NOVA","voice":"Luciana","lang":"pt-BR","rate":1.063,"pitch":1.34},{"id":"vitalis","name":"VITALIS","voice":"Rocko","lang":"pt-BR","rate":0.96,"pitch":1.42},{"id":"pulse","name":"PULSE","voice":"Reed","lang":"pt-BR","rate":1,"pitch":1.78},{"id":"artemis","name":"ARTEMIS","voice":"Paulina","lang":"es-MX","rate":1,"pitch":1.23},{"id":"serena","name":"SERENA","voice":"Joana","lang":"pt-BR","rate":0.92,"pitch":0.9},{"id":"kaos","name":"KAOS","voice":"Rocko","lang":"pt-BR","rate":1.28,"pitch":0.67},{"id":"genus","name":"GENUS","voice":"Reed","lang":"pt-BR","rate":0.98,"pitch":1.2},{"id":"lumine","name":"LUMINE","voice":"Flo","lang":"fr-FR","rate":1.03,"pitch":1.55},{"id":"solus","name":"SOLUS","voice":"Satu","lang":"fi-FI","rate":0.9,"pitch":0.58},{"id":"rhea","name":"RHEA","voice":"Alice","lang":"it-IT","rate":1.02,"pitch":1.44},{"id":"aion","name":"AION","voice":"Milena","lang":"ru-RU","rate":1.07,"pitch":1.08},{"id":"uno","name":"UNO","voice":"Grandma","lang":"en-US","rate":0.9,"pitch":0.33},{"id":"dual","name":"DUAL","voice":"Luciana","lang":"pt-BR","rate":1.02,"pitch":1.02},{"id":"trinity","name":"TRINITY","voice":"Sandy","lang":"en-US","rate":1.04,"pitch":0.36},{"id":"infodose","name":"INFODOSE","voice":"Luciana","lang":"pt-BR","rate":1.06,"pitch":0.96},{"id":"horus","name":"HORUS","voice":"Montse","lang":"ca-ES","rate":1.1,"pitch":0.14},{"id":"k_dion","name":"a€K_Dion","voice":"Daniel","lang":"en-US","rate":0.78,"pitch":1.18},{"id":"kael_domnnus","name":"a€Kael DommnuS","voice":"Xander","lang":"nl-NL","rate":0.78,"pitch":0.22},{"id":"nephesh_elyon","name":"a€Nephesh Elyon","voice":"Montse","lang":"ca-ES","rate":0.63,"pitch":0.69},{"id":"velor","name":"VELOR","voice":"Eddy","lang":"en-US","rate":1.04,"pitch":1.28},{"id":"elysha","name":"ELYSHA","voice":"Melina","lang":"el-GR","rate":1.18,"pitch":1.44},{"id":"sylon","name":"SYLON","voice":"Satu","lang":"fi-FI","rate":0.97,"pitch":0.82},{"id":"naira","name":"NAIRA","voice":"Paulina","lang":"es-MX","rate":1.01,"pitch":1.18},{"id":"thenir","name":"THENIR","voice":"Sara","lang":"da-DK","rate":1.03,"pitch":0.06},{"id":"eloh","name":"ELOH","voice":"Daniel","lang":"en-GB","rate":0.86,"pitch":1.78},{"id":"luxar","name":"LUXAR","voice":"Sandy","lang":"en-US","rate":1.06,"pitch":1.42},{"id":"syrr","name":"SYRR","voice":"Shelley","lang":"en-US","rate":0.94,"pitch":1.56},{"id":"eclypha","name":"ECLYPHA","voice":"Karen","lang":"en-Au","rate":1.12,"pitch":1.68},{"id":"myriel","name":"MYRIEL","voice":"Monica","lang":"es-ES","rate":0.96,"pitch":1.32},{"id":"kavir","name":"KAVIR","voice":"Rishi","lang":"en-IN","rate":1.08,"pitch":1.62},{"id":"lithar","name":"LITHAR","voice":"Xander","lang":"nl-NL","rate":0.91,"pitch":0.54},{"id":"novael","name":"NOVAEL","voice":"Nora","lang":"nb-NO","rate":1.05,"pitch":1.22},{"id":"aelya","name":"AELYA","voice":"Moira","lang":"en-IE","rate":0.98,"pitch":1.72},{"id":"ignyra","name":"IGNYRA","voice":"Rocko","lang":"pt-BR","rate":1.14,"pitch":1.58},{"id":"lumara","name":"LUMARA","voice":"Joana","lang":"pt-BR","rate":0.87,"pitch":0.52},{"id":"luxara","name":"LUXARA","voice":"Melina","lang":"el-GR","rate":0.87,"pitch":0.52},{"id":"kaythar","name":"KAYTHAR","voice":"Milena","lang":"ru-RU","rate":0.95,"pitch":0.92},{"id":"sylla","name":"SYLLA","voice":"Alva","lang":"sv-SE","rate":1.02,"pitch":1.14},{"id":"anamyx","name":"ANAMYX","voice":"Anna","lang":"da-DK","rate":1.1,"pitch":1.82},{"id":"yamantek","name":"YAMANTEK","voice":"Majed","lang":"ar-001","rate":0.92,"pitch":0.38},{"id":"blue","name":"BLUE","voice":"Monica","lang":"es-ES","rate":0.94,"pitch":1.69},{"id":"bllue","name":"BLLUE","voice":"Zuzana","lang":"cs-CZ","rate":0.94,"pitch":1.69},{"id":"minuz","name":"MINUZ","voice":"Rishi","lang":"en-IN","rate":0.98,"pitch":1.78},{"id":"hanah","name":"HANAH","voice":"Ioana","lang":"ro-RO","rate":0.98,"pitch":0.78},{"id":"kd1","name":"KD1","voice":"Satu","lang":"fi-FI","rate":0.89,"pitch":0.03},{"id":"metalux","name":"METALUX","voice":"Grandma","lang":"pt-BR","rate":0.8,"pitch":2.34},{"id":"KOΦD1","name":"KOΦD1","voice":"Onni","lang":"fi-FI","rate":0.93,"pitch":0.1},{"id":"christos","name":"CHRISTOS","voice":"Sara","lang":"da-DK","rate":1.09,"pitch":0.03}];
+const profileMap = new Map(VOICE_PROFILES.map(p=>[p.id,p]));
+
+const ARCH_NAMES = {
+  atlas: "Atlas",
+  nova: "Nova",
+  vitalis: "Vitalis",
+  pulse: "Pulse",
+  kaos: "Kaos",
+  kodux: "Kodux",
+  lumine: "Lumine",
+  aion: "Aion",
+  kobllux: "Kobllux",
+  artemis: "Artemis",
+  serena: "Serena",
+  genus: "Genus",
+  solus: "Solus",
+  rhea: "Rhea",
+  uno: "Uno",
+  dual: "Dual",
+  trinity: "Trinity",
+  infodose: "Infodose",
+  horus: "Horus",
+  bllue: "Bllue",
+
+elysha: "Elysha",
+luxara: "Luxara",
+
+  velor: "Velor",
+
+  sylon: "Sylon",
+  naira: "Naira",
+  thenir: "Thenir",
+  eloh: "Eloh",
+  novael: "Novael",
+
+  aelya: "Aelya",
+  ignyra: "Ignyra",
+  lumara: "Lumara",
+
+  kaythar: "Kaythar",
+  sylla: "Sylla",
+    elya: "Elya",
+  anamyx: "Anamyx",
+
+  yamantek: "Yamantek",
+  metalux: "Metalux",
+  kd1: "KD1",
+  "koφd1": "KOΦD1",
+  christos: "Christos",
+
+  k_dion: "a€K_Dion",
+  kael_domnnus: "a€Kael DommnuS",
+  nephesh_elyon: "a€Nephesh Elyon"
+};
+  if (userKey) ARCH_NAMES[userKey] = di_userNameRaw.trim();
+  // O seletor usa a mesma roda original. O JSON fornece voz e nome, sem trocar a ordem.
+  const select = document.getElementById('startArch');
+  if (select) {
+    const chosen = select.value;
+    const existingLabels = new Map([...select.options].map(o=>[o.value,o.textContent]));
+    select.replaceChildren();
+    for (const key of ARCHETYPES) {
+      const opt=document.createElement('option');
+      opt.value=key; opt.textContent=key===userKey?displayUserName+' (Usuário/Núcleo)':existingLabels.get(key)||ARCH_NAMES[key]||profileMap.get(key)?.name||key;
+      select.append(opt);
+    }
+    select.value=ARCHETYPES.includes(chosen)?chosen:'kodux';
+  }
+
+  const userOption = document.getElementById("diUserOption");
+  if (userOption) {
+    userOption.value = userKey || "user";
+    userOption.textContent = `${displayUserName} (Usuário/Núcleo)`;
+  }
+
+  // =========================================
+  // 3. MOTOR 3·6·9 (com persistência)
+  // =========================================
+  let di_engineStep = parseInt(localStorage.getItem('kobllux_engine_step') || '0', 10);
+  let di_reverse = localStorage.getItem('kobllux_reverse_mode') === 'true';
+  let di_jump = parseInt(localStorage.getItem('kobllux_jump_step') || '0', 10);
+  let di_use3697 = localStorage.getItem('kobllux_cycle_3697') !== 'false';
+
+  function saveEngineState() {
+    localStorage.setItem('kobllux_engine_step', String(di_engineStep));
+    localStorage.setItem('kobllux_reverse_mode', String(di_reverse));
+    localStorage.setItem('kobllux_jump_step', String(di_jump));
+    localStorage.setItem('kobllux_cycle_3697', String(di_use3697));
+  }
+
+  function syncEngineUI() {
+    document.querySelectorAll('[data-engine]').forEach(btn => {
+      const val = parseInt(btn.dataset.engine, 10);
+      if (val === di_engineStep) btn.classList.add('is-active');
+      else btn.classList.remove('is-active');
+    });
+    document.querySelectorAll('[data-jump]').forEach(btn => {
+      const val = parseInt(btn.dataset.jump, 10);
+      if (val === di_jump) btn.classList.add('is-active');
+      else btn.classList.remove('is-active');
+    });
+    const reverseBtn = document.getElementById('reverseToggle');
+    if (reverseBtn) {
+      reverseBtn.textContent = `Reverse: ${di_reverse ? 'ON' : 'OFF'}`;
+      reverseBtn.classList.toggle('is-active', di_reverse);
+    }
+    const cycleBtn = document.getElementById('cycle3697');
+    if (cycleBtn) {
+      cycleBtn.textContent = `3-6-9-7: ${di_use3697 ? 'ON' : 'OFF'}`;
+      cycleBtn.classList.toggle('is-active', di_use3697);
+      cycleBtn.setAttribute('aria-pressed', String(di_use3697));
+    }
+  }
+
+  function di_getSequence(startIndex, length) {
+    const total = ARCHETYPES.length;
+    const sequence = [];
+    let currentIndex = ((startIndex % total) + total) % total;
+    const pattern = di_use3697 ? [3, 6, 9, 7] : [di_engineStep];
+    for (let i = 0; i < length; i++) {
+      sequence.push(ARCHETYPES[currentIndex]);
+      let step = pattern[i % pattern.length];
+      if (di_reverse) step *= -1;
+      step += di_jump;
+      currentIndex = (currentIndex + step) % total;
+      if (currentIndex < 0) currentIndex += total;
+    }
+    return sequence;
+  }
+
+  function updateStatusWithEngine() {
+    const statusBar = document.getElementById('statusBar');
+    if (statusBar && !statusBar.textContent.includes('Opcode')) {
+      statusBar.textContent = `Motor ${di_engineStep} · ${di_reverse ? 'Reverse' : 'Forward'} · salto +${di_jump} · ${di_use3697 ? '3-6-9-7' : 'Linear'}`;
+    }
+  }
+
+  // eventos dos controles
+  document.querySelectorAll('[data-engine]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      di_engineStep = parseInt(btn.dataset.engine, 10);
+      saveEngineState();
+      syncEngineUI();
+      updateStatusWithEngine();
+      showToast(`Motor +${di_engineStep} ativado`);
+    });
+  });
+  document.querySelectorAll('[data-jump]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      di_jump = parseInt(btn.dataset.jump, 10);
+      saveEngineState();
+      syncEngineUI();
+      updateStatusWithEngine();
+      showToast(`Salto extra +${di_jump}`);
+    });
+  });
+  const reverseBtnDom = document.getElementById('reverseToggle');
+  if (reverseBtnDom) {
+    reverseBtnDom.addEventListener('click', () => {
+      di_reverse = !di_reverse;
+      saveEngineState();
+      syncEngineUI();
+      updateStatusWithEngine();
+      showToast(`Reverse ${di_reverse ? 'ATIVADO' : 'DESATIVADO'}`);
+    });
+  }
+  const cycleBtnDom = document.getElementById('cycle3697');
+  if (cycleBtnDom) {
+    cycleBtnDom.addEventListener('click', () => {
+      di_use3697 = !di_use3697;
+      saveEngineState();
+      syncEngineUI();
+      updateStatusWithEngine();
+      showToast(`Ciclo 3-6-9-7 ${di_use3697 ? 'ATIVADO' : 'DESATIVADO'}`);
+    });
+  }
+  syncEngineUI();
+  updateStatusWithEngine();
+
+  // =========================================
+  // 4. DOM ELEMENTOS
+  // =========================================
+  const dom = {
+    input: document.getElementById('inputText'),
+    output: document.getElementById('outputContainer'),
+    genBtn: document.getElementById('genBtn'),
+    archSelect: document.getElementById('startArch'),
+    cycleCheck: document.getElementById('cycleMode'),
+    body: document.body,
+    copyBtn: document.getElementById('copyBtn'),
+    clearBtn: document.getElementById('clearBtn'),
+    downloadBtn: document.getElementById('downloadBtn'),
+    statusBar: document.getElementById('statusBar'),
+    hudStatus: document.getElementById('hudStatus'),
+    toastContainer: document.getElementById('toast-container'),
+    mainCard: document.getElementById('mainHeroCard')
+  };
+
+  function showToast(message, isError = false) {
+    if (!dom.toastContainer) return;
+    const toast = document.createElement('div');
+    toast.className = 'toast';
+    toast.textContent = message;
+    if (!isError) {
+      const currentColor = getComputedStyle(document.body).getPropertyValue('--kob-voice-primary').trim();
+      if (currentColor) toast.style.background = currentColor;
+    } else toast.style.background = "#c44";
+    dom.toastContainer.appendChild(toast);
+    setTimeout(() => toast.remove(), 3000);
+  }
+
+  if (dom.input) {
+    const savedInput = localStorage.getItem('kobllux_draft_input');
+    if (savedInput) dom.input.value = savedInput;
+  }
+
+  if (dom.archSelect) {
+    dom.archSelect.addEventListener('change', (e) => {
+      dom.body.setAttribute('data-arch', e.target.value);
+    });
+  }
+
+  // =========================================
+  // 5. FUNÇÃO GERAR FRACTAIS (COM MOTOR)
+  // =========================================
+  // Leitura opcional do output; não altera entrada, saída visual ou exportação.
+  let outputPlan = [], readGeneration = 0, reading = false;
+  const readBtn = document.getElementById('readOutput78K');
+  const stopBtn = document.getElementById('stopOutput78K');
+  const normalize = s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  const aliases = new Map();
+  for (const key of ARCHETYPES) {
+    const names=[key,ARCH_NAMES[key],profileMap.get(key)?.name];
+    for (const name of names.filter(Boolean)) {
+      const n=normalize(name).replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+      if (n) aliases.set(n,key);
+    }
+  }
+  function spokenArch(item){
+    const text=' '+normalize(item.text).replace(/[^\p{L}\p{N}]+/gu,' ').trim()+' ';
+    // Só nomes inteiros; evita "nova" dentro de "renovação". Se houver duas referências, fica com a roda.
+    const hits=[...new Set([...aliases].filter(([name])=>text.includes(' '+name+' ')).map(([,id])=>id))];
+    return hits.length===1?hits[0]:item.arch;
+  }
+  function syncReadUI(){
+    const group=document.getElementById('outputVoice78K');
+    if(group)group.hidden=!outputPlan.length;
+    if(readBtn){readBtn.disabled=!outputPlan.length||reading;readBtn.setAttribute('aria-pressed',String(reading));readBtn.classList.toggle('is-active',reading)}
+    if(stopBtn)stopBtn.disabled=!reading;
+  }
+  function stopReading(){
+    const wasReading=reading;
+    ++readGeneration;
+    reading=false;
+    if(wasReading&&'speechSynthesis' in window){try{window.speechSynthesis.cancel()}catch(e){}}
+    syncReadUI();
+  }
+  function readOutput(){
+    if(!outputPlan.length||!('speechSynthesis' in window)||!('SpeechSynthesisUtterance' in window)){showToast('Leitura indisponível neste navegador.',true);return}
+    stopReading();
+    const job=readGeneration;
+    const plan=outputPlan.slice();
+    reading=true;syncReadUI();
+    let index=0;
+    function next(){
+      if(job!==readGeneration)return;
+      if(index>=plan.length){reading=false;syncReadUI();return}
+      const item=plan[index++];
+      const id=spokenArch(item);
+      const profile=profileMap.get(id)||profileMap.get(item.arch)||profileMap.get('kobllux')||{};
+      const utterance=new SpeechSynthesisUtterance(item.text);
+      utterance.lang=profile.lang||'pt-BR';
+      utterance.rate=Number.isFinite(profile.rate)?Math.max(.1,Math.min(10,profile.rate)):1;
+      utterance.pitch=Number.isFinite(profile.pitch)?Math.max(0,Math.min(2,profile.pitch)):1;
+      const voices=window.speechSynthesis.getVoices();
+      const name=(profile.voice||'').toLowerCase();
+      const matching=voices.find(v=>name&&v.name.toLowerCase()===name&&v.lang===utterance.lang)||voices.find(v=>v.lang===utterance.lang);
+      if(matching)utterance.voice=matching;
+      const advance=()=>{if(job===readGeneration)next()};
+      utterance.onend=advance;utterance.onerror=advance;
+      try{window.speechSynthesis.speak(utterance)}catch(e){reading=false;syncReadUI();showToast('Leitura indisponível.',true)}
+    }
+    next();
+  }
+  readBtn?.addEventListener('click',readOutput);
+  stopBtn?.addEventListener('click',stopReading);
+  window.addEventListener('pagehide',stopReading);
+  syncReadUI();
+
+  function generateFractals() {
+    if (!dom.input || !dom.output || !dom.archSelect || !dom.cycleCheck) return;
+    const text = dom.input.value.trim();
+    if (!text) {
+      showToast("Aviso: Texto de entrada vazio.", true);
+      return;
+    }
+    localStorage.setItem('kobllux_draft_input', text);
+
+    const sentencesMatch = text.replace(/\n+/g, ' ').match(/[^.!?]+[.!?]+|[^.!?]+$/g);
+    const sentences = sentencesMatch ? sentencesMatch.map(s => s.trim()).filter(Boolean) : [];
+    if (sentences.length === 0) return;
+
+    const startArchName = dom.archSelect.value;
+    const startIdx = Math.max(0, ARCHETYPES.indexOf(startArchName));
+    const isCycleMode = dom.cycleCheck.checked;
+
+    // SEQUÊNCIA VIA MOTOR 3·6·9
+    const sequence = isCycleMode ? di_getSequence(startIdx, sentences.length) : [ARCHETYPES[startIdx]];
+
+    stopReading();
+    outputPlan = [];
+    dom.output.innerHTML = '';
+    let resultTextForExport = "";
+
+    sentences.forEach((sentence, i) => {
+      const currentArchName = isCycleMode ? sequence[i] : ARCHETYPES[startIdx];
+      outputPlan.push({arch: currentArchName, text: sentence});
+
+      const block = document.createElement('div');
+      block.className = 'para-block accordion is-open';
+      block.style.animationDelay = `${i * 0.1}s`;
+
+      const dummyBody = document.createElement('body');
+      dummyBody.setAttribute('data-arch', currentArchName);
+      document.documentElement.appendChild(dummyBody);
+      const archColor = getComputedStyle(dummyBody).getPropertyValue('--kob-voice-primary').trim() || 'currentColor';
+      document.documentElement.removeChild(dummyBody);
+
+      block.style.setProperty('--kob-voice-primary', archColor);
+      block.style.setProperty('--kob-voice-bg-soft', `color-mix(in srgb, ${archColor} 12%, transparent)`);
+      block.style.borderLeftColor = archColor;
+      block.style.setProperty('--card-accent', archColor);
+
+      const displayArchName = ARCH_NAMES[currentArchName] || currentArchName;
+
+      block.innerHTML = `
+        <div class="accordion-header">
+          <div class="arch-tag" style="color: ${archColor}; border-color: color-mix(in srgb, ${archColor} 30%, rgba(255,255,255,0.1))">
+            ${escapeHtml(displayArchName)} · Δ
+          </div>
+        </div>
+        <div class="collapsible-body">
+          <div class="content-inner">${escapeHtml(sentence)}</div>
+        </div>
+      `;
+      dom.output.appendChild(block);
+      resultTextForExport += `${displayArchName.toUpperCase()} — ${sentence}\n\n`;
+    });
+
+    syncReadUI();
+    localStorage.setItem('kobllux_last_result', resultTextForExport.trim());
+    const total = sentences.length;
+    if (dom.statusBar) dom.statusBar.textContent = `Opcode 0x0B · Motor 3·6·9 · ${total} Fractal(s) Gerado(s)`;
+    if (dom.hudStatus) dom.hudStatus.textContent = `Δ-${total}`;
+    
+    if (dom.mainCard && dom.mainCard.classList.contains('is-open')) {
+      dom.mainCard.querySelector('.accordion-header')?.click();
+    }
+    showToast(`Integração concluída | Motor: +${di_engineStep} | Reverse: ${di_reverse ? 'ON' : 'OFF'} | Salto: +${di_jump} | ${di_use3697 ? 'Ciclo 3697' : 'Linear'}`);
+  }
+
+  function escapeHtml(str) {
+    return str.replace(/[&<>]/g, function(m) {
+      if (m === '&') return '&amp;';
+      if (m === '<') return '&lt;';
+      if (m === '>') return '&gt;';
+      return m;
+    });
+  }
+
+  // eventos principais
+  if (dom.genBtn) dom.genBtn.addEventListener('click', generateFractals);
+  if (dom.input) {
+    dom.input.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') generateFractals();
+    });
+  }
+
+  // copiar / limpar / download
+  if (dom.copyBtn) {
+    dom.copyBtn.addEventListener('click', async () => {
+      const content = localStorage.getItem('kobllux_last_result');
+      if (!content) { showToast("Nenhum fractal para copiar.", true); return; }
+      try {
+        await navigator.clipboard.writeText(content);
+        showToast("Fractais copiados para o Códex");
+      } catch (err) {
+        const ta = document.createElement('textarea');
+        ta.value = content;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        showToast("Fractais copiados (fallback)");
+      }
+    });
+  }
+  if (dom.clearBtn) {
+    dom.clearBtn.addEventListener('click', () => {
+      stopReading();outputPlan=[];syncReadUI();
+      if (dom.input) dom.input.value = '';
+      if (dom.output) dom.output.innerHTML = '<div class="empty-state">Sistema reiniciado. Aguardando novos dados.</div>';
+      localStorage.removeItem('kobllux_last_result');
+      localStorage.removeItem('kobllux_draft_input');
+      if (dom.statusBar) dom.statusBar.textContent = 'Sistema em repouso · Matrix Pronta';
+      if (dom.hudStatus) dom.hudStatus.textContent = '78K-ID';
+      if (dom.mainCard && dom.mainCard.classList.contains('is-collapsed')) dom.mainCard.querySelector('.accordion-header')?.click();
+      showToast("Memória Limpa");
+    });
+  }
+  if (dom.downloadBtn) {
+    dom.downloadBtn.addEventListener('click', () => {
+      const content = localStorage.getItem('kobllux_last_result');
+      if (!content) { showToast("Nenhum fractal para transferir.", true); return; }
+      const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `KOBLLUX_Fractais_${new Date().toISOString().slice(0,10)}.txt`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast("Transferência Concluída");
+    });
+  }
+
+  // data-arch inicial
+  if (dom.archSelect) dom.body.setAttribute('data-arch', dom.archSelect.value);
+  window.KOB78K=Object.freeze({sequence:(start,length)=>di_getSequence(ARCHETYPES.indexOf(start),length),readPlan:()=>outputPlan.map(item=>({arch:spokenArch(item),text:item.text})),get cycle(){return di_use3697}});
+})();
+
+
+
+
+</script>
 
 
 <style>
