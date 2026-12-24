@@ -1,0 +1,122 @@
+<!-- 
+  LS MANAGEMENT MODULE (Extracted & Optimized)
+  Este arquivo contém o sistema completo de gerenciamento de Local Storage:
+  - UI do Modal e Painel
+  - Lógica de exportação/limpeza
+  - Estilos integrados (Sigma 6)
+-->
+
+<div id="ls-container">
+  <!-- Botão de Ativação (FAB) -->
+  <div id="lsFabLayer" style="position: fixed; bottom: 20px; right: 20px; display: flex; gap: 10px; z-index: 10000;">
+    <button id="lsFabRefresh" class="ls-fab" title="Recarregar" style="width: 50px; height: 50px; border-radius: 50%; border: none; background: #00c5e5; color: white; cursor: pointer; box-shadow: 0 4px 15px rgba(0,0,0,0.3);">↻</button>
+    <button id="lsFabOpen" class="ls-fab" title="Gerenciar Dados" style="width: 50px; height: 50px; border-radius: 50%; border: none; background: #ff52e5; color: white; cursor: pointer; box-shadow: 0 4px 15px rgba(0,0,0,0.3);">LS</button>
+  </div>
+
+  <!-- Modal do Sistema LS -->
+  <div id="lsModal" class="ls-modal" aria-hidden="true" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.85); backdrop-filter: blur(8px); z-index: 10001; place-items: center; padding: 20px;">
+    <div id="lsPanel" class="ls-panel" style="background: #161b22; width: 100%; max-width: 500px; border-radius: 16px; border: 1px solid rgba(255,255,255,0.1); overflow: hidden; color: #f5f7ff; font-family: sans-serif;">
+      
+      <!-- Cabeçalho -->
+      <div style="padding: 20px; border-bottom: 1px solid rgba(255,255,255,0.1); display: flex; justify-content: space-between; align-items: center;">
+        <h2 style="margin: 0; font-size: 1.2rem; letter-spacing: 1px;">LOCAL STORAGE</h2>
+        <button id="lsCloseBtn" style="background: none; border: none; color: #8b949e; font-size: 24px; cursor: pointer;">&times;</button>
+      </div>
+
+      <!-- Área de Dados -->
+      <div id="lsContent" style="padding: 20px; max-height: 60vh; overflow-y: auto; font-size: 0.85rem;">
+        <!-- Os dados serão injetados aqui via JS -->
+      </div>
+
+      <!-- Ações -->
+      <div style="padding: 20px; background: rgba(0,0,0,0.2); display: flex; gap: 10px;">
+        <button id="lsExportBtn" style="flex: 1; padding: 12px; border-radius: 8px; border: none; background: #238636; color: white; font-weight: bold; cursor: pointer;">Exportar JSON</button>
+        <button id="lsClearBtn" style="flex: 1; padding: 12px; border-radius: 8px; border: none; background: #da3633; color: white; font-weight: bold; cursor: pointer;">Limpar Tudo</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script id="ls-logic-core">
+(function() {
+  const modal = document.getElementById('lsModal');
+  const panel = document.getElementById('lsPanel');
+  const content = document.getElementById('lsContent');
+  const btnOpen = document.getElementById('lsFabOpen');
+  const btnClose = document.getElementById('lsCloseBtn');
+  const btnExport = document.getElementById('lsExportBtn');
+  const btnClear = document.getElementById('lsClearBtn');
+  const btnRefresh = document.getElementById('lsFabRefresh');
+
+  // 1. Função para Renderizar Dados
+  function renderLS() {
+    content.innerHTML = '';
+    if (localStorage.length === 0) {
+      content.innerHTML = '<p style="text-align:center; color:#8b949e;">Nenhum dado encontrado.</p>';
+      return;
+    }
+
+    const table = document.createElement('table');
+    table.style.width = '100%';
+    table.style.borderCollapse = 'collapse';
+
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      const val = localStorage.getItem(key);
+      
+      const row = document.createElement('tr');
+      row.style.borderBottom = '1px solid rgba(255,255,255,0.05)';
+      
+      row.innerHTML = `
+        <td style="padding: 10px 0; color: #58a6ff; font-weight: bold; width: 40%; vertical-align: top;">${key}</td>
+        <td style="padding: 10px 0; color: #d1d5db; word-break: break-all;">${val}</td>
+      `;
+      table.appendChild(row);
+    }
+    content.appendChild(table);
+  }
+
+  // 2. Abrir/Fechar
+  btnOpen.onclick = () => {
+    modal.style.display = 'grid';
+    renderLS();
+  };
+  
+  btnClose.onclick = () => {
+    modal.style.display = 'none';
+  };
+
+  // Fecha ao clicar fora do painel
+  modal.onclick = (e) => {
+    if (e.target === modal) modal.style.display = 'none';
+  };
+
+  // 3. Exportar JSON
+  btnExport.onclick = () => {
+    const data = {};
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      data[key] = localStorage.getItem(key);
+    }
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `ls_backup_${new Date().getTime()}.json`;
+    a.click();
+  };
+
+  // 4. Limpar Dados
+  btnClear.onclick = () => {
+    if (confirm('Deseja realmente apagar TODOS os dados do Local Storage?')) {
+      localStorage.clear();
+      renderLS();
+    }
+  };
+
+  // 5. Refresh
+  btnRefresh.onclick = () => window.location.reload();
+
+})();
+</script>
+

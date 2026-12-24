@@ -1,0 +1,1767 @@
+--- a/Ifsw72kardB.html
++++ b/Ifsw72kardB.html
+@@ -364,6 +364,7 @@
+   <script data-engine="46-di-icon.js" data-id="ifsw-46-di-icon.js" data-source="modules/46-di-icon.js" src="kard-b/js/70-46-di-icon.js"></script>
+   <script data-engine="70-transition-melody.js" data-id="ifsw-70-transition-melody.js" data-source="modules/70-transition-melody.js" src="kard-b/js/71-70-transition-melody.js"></script>
+   <script data-engine="47-cob-theme-sync.js" data-id="ifsw-47-cob-theme-sync.js" data-source="modules/47-cob-theme-sync.js" src="kard-b/js/72-47-cob-theme-sync.js"></script>
++<script data-engine="72b-media-sync.js" src="kard-b/js/72b-media-sync.js"></script>
+   <script data-engine="48-cobos.js" data-id="ifsw-48-cobos.js" data-source="modules/48-cobos.js" src="kard-b/js/73-48-cobos.js"></script>
+ 
+ <script data-kob-patch="beauty-v5" data-id="ifsw-patch-31.js" data-source="modules/patch-31.js" src="kard-b/js/74-patch-31.js"></script>
+--- a/apps/universo/monada.html
++++ b/apps/universo/monada.html
+@@ -3580,6 +3580,8 @@
+   }
+ 
+   function getInitialTTS() {
++    try {const shared=parent!==window ? parent.KOBMediaSync?.initial(window)?.tts : undefined;
++      if(typeof shared==='boolean')return shared;}catch(_){}
+     try {
+       const saved = localStorage.getItem(TTS_STORAGE_KEY);
+       if (saved === "true") return true;
+@@ -3613,6 +3615,7 @@
+     off: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><line x1="2" y1="2" x2="22" y2="22"></line></svg>'
+   };
+ 
++  let sfxEpoch=0;
+   const SND = {
+     enabled: true,
+     started: false,
+@@ -3650,7 +3653,8 @@
+ 
+     SND.initPromise = (async () => {
+       try {
+-        const lim = new Tone.Limiter(-2).toDestination();
++        SND.output=new Tone.Gain(isSFXEnabled()?1:0).toDestination();
++        const lim = new Tone.Limiter(-2).connect(SND.output);
+         SND.limiter = lim;
+         SND.reverb = new Tone.Reverb({ decay: 3.5, wet: 0.4 }).connect(lim);
+         if (SND.reverb.ready) {
+@@ -3712,7 +3716,8 @@
+ 
+   KOBSonoro.sfx = async function (desc, colorCtx) {
+     if (!isSFXEnabled()) return false;
+-    if (!(await ensureAudio())) return false;
++    const epoch=sfxEpoch;
++    if (!(await ensureAudio()) || !isSFXEnabled() || epoch!==sfxEpoch) return false;
+     const d = String(desc || "").toLowerCase();
+     const now = Tone.now();
+     const uHash = getUserHash();
+@@ -3749,9 +3754,12 @@
+     SND.playing = false;
+   };
+ 
+-  function applySFX(enabled) {
++  function applySFX(enabled, options={}) {
+     const isOn = Boolean(enabled);
++    const changed=SND.enabled!==isOn;
++    if(changed)sfxEpoch++;
+     SND.enabled = isOn;
++    if(SND.output) SND.output.gain.value=isOn?1:0;
+     ROOT.dataset.sfx = isOn ? "on" : "off";
+     if (SFX_DOT) {
+       SFX_DOT.innerHTML = isOn ? SFX_ICONS.on : SFX_ICONS.off;
+@@ -3759,13 +3767,17 @@
+       SFX_DOT.setAttribute("aria-pressed", String(isOn));
+       SFX_DOT.setAttribute("title", isOn ? "SFX Sonoro: ATIVO" : "SFX Sonoro: OFF");
+     }
+-    if (!isOn) KOBSonoro.stop();
+-    else KOBSonoro.sfx("bubble");
++    if (!isOn) {
++      KOBSonoro.stop();
++      for(const k of ["bubble","portal","impact"])try{SND.synths[k]?.triggerRelease?.();}catch(_){}
++    } else if(changed && !options.silent) KOBSonoro.sfx("bubble");
+     try { localStorage.setItem(SFX_STORAGE_KEY, String(isOn)); } catch (_) {}
+     window.dispatchEvent(new CustomEvent("dual:sfx-change", { detail: { enabled: isOn } }));
+   }
+ 
+   function getInitialSFX() {
++    try {const shared=parent!==window ? parent.KOBMediaSync?.initial(window)?.sfx : undefined;
++      if(typeof shared==='boolean')return shared;}catch(_){}
+     try {
+       const saved = localStorage.getItem(SFX_STORAGE_KEY);
+       if (saved === "false") return false;
+@@ -3774,7 +3786,7 @@
+   }
+ 
+   window.DualSFX = {
+-    set(enabled) { applySFX(enabled); },
++    set(enabled, options) { applySFX(enabled,options); },
+     toggle() { applySFX(ROOT.dataset.sfx !== "on"); },
+     get() { return isSFXEnabled(); },
+     sfx: KOBSonoro.sfx
+@@ -3931,8 +3943,9 @@
+     const a = String(arch || window.KOB_SONETO_ARCH || "KOBLLUX").toUpperCase();
+     const spec = getArchSpec(a);
+     const sig = spec.sig;
++    const epoch=sfxEpoch;
+     if (!(await ensureAudio())) return false;
+-    if (!isSFXEnabled()) return false;
++    if (!isSFXEnabled() || epoch!==sfxEpoch) return false;
+ 
+     const waveType = sig[4] || "triangle";
+     const voice = SND.synths[waveType] || SND.synths.triangle;
+@@ -4200,11 +4213,13 @@
+     document.querySelectorAll(".card-tts-dot").forEach((btn) => {
+       btn.innerHTML = ttsOn ? TTS_ICONS.on : TTS_ICONS.off;
+       btn.dataset.ttsActive = String(ttsOn);
++      btn.setAttribute("aria-pressed",String(ttsOn));
+       btn.setAttribute("title", ttsOn ? "Click-to-Speech: ATIVO" : "Click-to-Speech: OFF");
+     });
+     document.querySelectorAll(".card-sfx-dot").forEach((btn) => {
+       btn.innerHTML = sfxOn ? SFX_ICONS.on : SFX_ICONS.off;
+       btn.dataset.sfxActive = String(sfxOn);
++      btn.setAttribute("aria-pressed",String(sfxOn));
+       btn.setAttribute("title", sfxOn ? "SFX Sonoro: ATIVO" : "SFX Sonoro: OFF");
+     });
+   }
+@@ -4248,12 +4263,7 @@
+ 
+   applyTheme(initialTheme, false);
+   applyTTS(getInitialTTS());
+-  SND.enabled = getInitialSFX();
+-  ROOT.dataset.sfx = SND.enabled ? "on" : "off";
+-  if (SFX_DOT) {
+-    SFX_DOT.innerHTML = SND.enabled ? SFX_ICONS.on : SFX_ICONS.off;
+-    SFX_DOT.dataset.sfxActive = String(SND.enabled);
+-  }
++  applySFX(getInitialSFX(),{silent:true});
+ 
+   setArch(savedArch, { silent: true, speakName: false });
+   syncCardTopActions();
+@@ -4317,6 +4327,7 @@
+       return ctx;
+     };
+     const play = (freq, dur, type = 'sine', gainVal = 0.06) => {
++      if(window.DualSFX?.get()===false)return;
+       try {
+         const a = audioCtx();
+         const o = a.createOscillator();
+@@ -4332,6 +4343,7 @@
+     };
+     window.KOBSonoro = {
+       sfx(name) {
++        if(window.DualSFX?.get()===false)return;
+         if (name === 'bubble') {
+           play(660, 0.08, 'sine');
+           setTimeout(() => play(990, 0.10, 'sine'), 60);
+@@ -9026,4 +9038,26 @@
+ window.openDualInfodose=openDual;
+ })();
+ </script>
++
++<script data-engine="72b-media-peer.js">
++/* Δ7 cooperative peer — no outbound messages to arbitrary origins. */
++(function(){
++  'use strict';
++  if(window.KOBMediaPeer || window.parent===window || location.origin==='null')return;
++  let applying=false;
++  function bridge(){try{return parent.location.origin===location.origin ? parent.KOBMediaSync : null;}catch(_){return null;}}
++  const api=k=>k==='tts'?window.DualTTS:window.DualSFX;
++  window.KOBMediaPeer=Object.freeze({
++    apply(state){
++      applying=true;
++      try{for(const k of ['tts','sfx'])if(typeof state[k]==='boolean' && api(k)?.get()!==state[k])api(k)?.set(state[k],{silent:true});}
++      finally{applying=false;}
++    }
++  });
++  for(const k of ['tts','sfx'])window.addEventListener('dual:'+k+'-change',e=>{
++    if(!applying && typeof e.detail?.enabled==='boolean')bridge()?.request(window,k,e.detail.enabled);
++  });
++  bridge()?.ready(window);
++})();
++</script>
+ </body></html>--- a/iFSw72-KardB-Livro-Vivo-Linha-Unica.html
++++ b/iFSw72-KardB-Livro-Vivo-Linha-Unica.html
+@@ -7781,6 +7781,7 @@
+     off: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><line x1="2" y1="2" x2="22" y2="22"></line></svg>'
+   };
+ 
++  let sfxEpoch=0;
+   const SND = { enabled: true, started: false, synths: {}, reverb: null, delay: null };
+   const KOBSonoro = window.KOBSonoro = window.KOBSonoro || {};
+ 
+@@ -7798,7 +7799,9 @@
+     if (typeof Tone === "undefined") return false;
+     try {
+       await Tone.start();
+-      const lim = new Tone.Limiter(-2).toDestination();
++      if(SND.started)return true;
++      SND.output = new Tone.Gain(SND.enabled ? 1 : 0).toDestination();
++      const lim = new Tone.Limiter(-2).connect(SND.output);
+       SND.reverb = new Tone.Reverb({ decay: 3.2, wet: 0.38 }).connect(lim);
+       SND.delay  = new Tone.FeedbackDelay("8n", 0.24).connect(SND.reverb);
+ 
+@@ -7818,7 +7821,8 @@
+ 
+   KOBSonoro.sfx = async function(desc, colorCtx) {
+     if (!SND.enabled) return false;
+-    if (!await ensureAudio()) return false;
++    const epoch=sfxEpoch;
++    if (!await ensureAudio() || !SND.enabled || epoch!==sfxEpoch) return false;
+     const body = document.body;
+     const d = String(desc || "").toLowerCase();
+     const now = Tone.now();
+@@ -7859,12 +7863,15 @@
+   };
+ 
+   function stopSFX() {
+-    try { Object.keys(SND.synths).forEach(k => SND.synths[k]?.releaseAll?.()); } catch (_) {}
++    try { Object.keys(SND.synths).forEach(k => (SND.synths[k]?.releaseAll ? SND.synths[k].releaseAll() : SND.synths[k]?.triggerRelease?.())); } catch (_) {}
+   };
+ 
+-  function applySFX(enabled) {
++  function applySFX(enabled, options={}) {
+     const isOn = Boolean(enabled);
++    const changed = SND.enabled !== isOn;
++    if(changed)sfxEpoch++;
+     SND.enabled = isOn;
++    if(SND.output) SND.output.gain.value=isOn?1:0;
+     ROOT.dataset.sfx = isOn ? "on" : "off";
+ 
+     if (SFX_DOT) {
+@@ -7876,7 +7883,7 @@
+     }
+ 
+     if (!isOn) stopSFX();
+-    else KOBSonoro.sfx("bubble");
++    else if(changed && !options.silent) KOBSonoro.sfx("bubble");
+ 
+     try { localStorage.setItem(SFX_STORAGE_KEY, String(isOn)); } catch (_) {}
+ 
+@@ -7892,7 +7899,7 @@
+   }
+ 
+   window.DualSFX = {
+-    set(enabled) { applySFX(enabled); },
++    set(enabled, options) { applySFX(enabled, options); },
+     toggle() { applySFX(ROOT.dataset.sfx !== "on"); },
+     get() { return ROOT.dataset.sfx === "on"; },
+     sfx: KOBSonoro.sfx
+@@ -7906,7 +7913,7 @@
+   }
+ 
+ 
+-applySFX(getInitialSFX());
++applySFX(getInitialSFX(),{silent:true});
+ })();
+ 
+ 
+@@ -8814,14 +8821,16 @@
+     INFODOSE: { root:57, notes:[0, 2, 5, 7, 9, 12, 9],    dur:0.11, gap:0.06, wave:'sine'     }
+   };
+ 
+-  let graph = null;
++  let graph = null, epoch=0;
+   async function ensureGraph(){
+     if (graph) return graph;
+     if(typeof window.KOBLoadTone === "function") await window.KOBLoadTone();
+     if (typeof Tone === 'undefined') return null;
+     try { await Tone.start(); } catch(_){}
++    if(graph)return graph;
+     try {
+-      const lim = new Tone.Limiter(-2).toDestination();
++      const output=new Tone.Gain(window.DualSFX?.get()?1:0).toDestination();
++      const lim = new Tone.Limiter(-2).connect(output);
+       const rev = new Tone.Reverb({ decay:2.8, wet:.45 }).connect(lim);
+       const delay = new Tone.FeedbackDelay('8n', .25).connect(rev);
+       const poly = new Tone.PolySynth(Tone.Synth, {
+@@ -8830,7 +8839,7 @@
+       }).connect(delay);
+       poly.volume.value = -8;
+       poly.maxPolyphony = 12;
+-      graph = { poly, rev };
++      graph = { poly, rev, output };
+       return graph;
+     } catch(e){ console.warn('[melody]', e); return null; }
+   }
+@@ -8838,8 +8847,9 @@
+   async function play(arch){
+     if(!window.DualSFX?.get())return; const a = String(arch || 'KOBLLUX').toUpperCase();
+     const sig = SIG[a] || SIG.KOBLLUX;
++    const started=epoch;
+     const g = await ensureGraph();
+-    if (!g) return;
++    if (!g || started!==epoch || !window.DualSFX?.get()) return;
+ 
+     try { g.poly.set({ oscillator: { type: sig.wave } }); } catch(_){}
+     try { g.poly.releaseAll(Tone.now()); } catch(_){}
+@@ -8871,6 +8881,10 @@
+     setTimeout(boot, 200);
+   })();
+ 
++  window.addEventListener("dual:sfx-change",e=>{
++    epoch++;
++    if(graph){graph.output.gain.value=e.detail.enabled?1:0;if(!e.detail.enabled){try{graph.poly.releaseAll();}catch(_){}}}
++  });
+   window.KOBTransition = {
+     play, signatures: SIG,
+     preview(arch){ play(arch); }
+@@ -8908,6 +8922,45 @@
+ })();
+ 
+ 
++</script>
++<script data-engine="72b-media-sync.js">
++/* Δ7 Media Sync — canonical IFSW state, cooperative local Mônada only. */
++(function(){
++  'use strict';
++  if(window.KOBMediaSync || location.origin === 'null') return;
++  const expected = new URL('apps/universo/monada.html', document.baseURI);
++  if(expected.origin !== location.origin) return;
++  const kinds = ['tts','sfx'];
++  const api = kind => kind === 'tts' ? window.DualTTS : window.DualSFX;
++  const read = () => ({tts:api('tts')?.get(),sfx:api('sfx')?.get()});
++  function peer(f){
++    try {
++      if(!f.isConnected || f.hasAttribute('srcdoc') || f.contentWindow.location.origin !== expected.origin) return null;
++      const u = new URL(f.contentWindow.location.href);
++      return u.pathname === expected.pathname ? f.contentWindow : null;
++    } catch (_) { return null; }
++  }
++  function find(w){return Array.from(document.querySelectorAll('iframe.win-frame')).find(f => peer(f) === w);}
++  function sync(f){
++    const w=peer(f); if(!w)return;
++    try {w.KOBMediaPeer?.apply(read());} catch (_) {}
++  }
++  function syncAll(){document.querySelectorAll('iframe.win-frame').forEach(sync);}
++  window.KOBMediaSync = Object.freeze({
++    initial(w){return find(w) ? read() : null;},
++    ready(w){const f=find(w); if(f)sync(f); return !!f;},
++    request(w,kind,enabled){
++      if(!find(w) || !kinds.includes(kind) || typeof enabled !== 'boolean') return false;
++      const a=api(kind); if(!a)return false;
++      if(a.get()!==enabled)a.set(enabled,{silent:true}); else syncAll();
++      return true;
++    },
++    snapshot:read
++  });
++  for(const k of kinds)window.addEventListener('dual:'+k+'-change',syncAll);
++  document.addEventListener('load',e=>{if(e.target.matches?.('iframe.win-frame'))sync(e.target);},true);
++  syncAll();
++})();
+ </script>
+   <script data-engine="48-cobos.js" data-id="ifsw-48-cobos.js" data-source="modules/48-cobos.js">
+ 
+--- a/iFSw72-KardB-Soneto-Soft-Keys.html
++++ b/iFSw72-KardB-Soneto-Soft-Keys.html
+@@ -7781,6 +7781,7 @@
+     off: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><line x1="2" y1="2" x2="22" y2="22"></line></svg>'
+   };
+ 
++  let sfxEpoch=0;
+   const SND = { enabled: true, started: false, synths: {}, reverb: null, delay: null };
+   const KOBSonoro = window.KOBSonoro = window.KOBSonoro || {};
+ 
+@@ -7798,7 +7799,9 @@
+     if (typeof Tone === "undefined") return false;
+     try {
+       await Tone.start();
+-      const lim = new Tone.Limiter(-2).toDestination();
++      if(SND.started)return true;
++      SND.output = new Tone.Gain(SND.enabled ? 1 : 0).toDestination();
++      const lim = new Tone.Limiter(-2).connect(SND.output);
+       SND.reverb = new Tone.Reverb({ decay: 3.2, wet: 0.38 }).connect(lim);
+       SND.delay  = new Tone.FeedbackDelay("8n", 0.24).connect(SND.reverb);
+ 
+@@ -7818,7 +7821,8 @@
+ 
+   KOBSonoro.sfx = async function(desc, colorCtx) {
+     if (!SND.enabled) return false;
+-    if (!await ensureAudio()) return false;
++    const epoch=sfxEpoch;
++    if (!await ensureAudio() || !SND.enabled || epoch!==sfxEpoch) return false;
+     const body = document.body;
+     const d = String(desc || "").toLowerCase();
+     const now = Tone.now();
+@@ -7859,12 +7863,15 @@
+   };
+ 
+   function stopSFX() {
+-    try { Object.keys(SND.synths).forEach(k => SND.synths[k]?.releaseAll?.()); } catch (_) {}
++    try { Object.keys(SND.synths).forEach(k => (SND.synths[k]?.releaseAll ? SND.synths[k].releaseAll() : SND.synths[k]?.triggerRelease?.())); } catch (_) {}
+   };
+ 
+-  function applySFX(enabled) {
++  function applySFX(enabled, options={}) {
+     const isOn = Boolean(enabled);
++    const changed = SND.enabled !== isOn;
++    if(changed)sfxEpoch++;
+     SND.enabled = isOn;
++    if(SND.output) SND.output.gain.value=isOn?1:0;
+     ROOT.dataset.sfx = isOn ? "on" : "off";
+ 
+     if (SFX_DOT) {
+@@ -7876,7 +7883,7 @@
+     }
+ 
+     if (!isOn) stopSFX();
+-    else KOBSonoro.sfx("bubble");
++    else if(changed && !options.silent) KOBSonoro.sfx("bubble");
+ 
+     try { localStorage.setItem(SFX_STORAGE_KEY, String(isOn)); } catch (_) {}
+ 
+@@ -7892,7 +7899,7 @@
+   }
+ 
+   window.DualSFX = {
+-    set(enabled) { applySFX(enabled); },
++    set(enabled, options) { applySFX(enabled, options); },
+     toggle() { applySFX(ROOT.dataset.sfx !== "on"); },
+     get() { return ROOT.dataset.sfx === "on"; },
+     sfx: KOBSonoro.sfx
+@@ -7906,7 +7913,7 @@
+   }
+ 
+ 
+-applySFX(getInitialSFX());
++applySFX(getInitialSFX(),{silent:true});
+ })();
+ 
+ 
+@@ -8814,14 +8821,16 @@
+     INFODOSE: { root:57, notes:[0, 2, 5, 7, 9, 12, 9],    dur:0.11, gap:0.06, wave:'sine'     }
+   };
+ 
+-  let graph = null;
++  let graph = null, epoch=0;
+   async function ensureGraph(){
+     if (graph) return graph;
+     if(typeof window.KOBLoadTone === "function") await window.KOBLoadTone();
+     if (typeof Tone === 'undefined') return null;
+     try { await Tone.start(); } catch(_){}
++    if(graph)return graph;
+     try {
+-      const lim = new Tone.Limiter(-2).toDestination();
++      const output=new Tone.Gain(window.DualSFX?.get()?1:0).toDestination();
++      const lim = new Tone.Limiter(-2).connect(output);
+       const rev = new Tone.Reverb({ decay:2.8, wet:.45 }).connect(lim);
+       const delay = new Tone.FeedbackDelay('8n', .25).connect(rev);
+       const poly = new Tone.PolySynth(Tone.Synth, {
+@@ -8830,7 +8839,7 @@
+       }).connect(delay);
+       poly.volume.value = -8;
+       poly.maxPolyphony = 12;
+-      graph = { poly, rev };
++      graph = { poly, rev, output };
+       return graph;
+     } catch(e){ console.warn('[melody]', e); return null; }
+   }
+@@ -8838,8 +8847,9 @@
+   async function play(arch){
+     if(!window.DualSFX?.get())return; const a = String(arch || 'KOBLLUX').toUpperCase();
+     const sig = SIG[a] || SIG.KOBLLUX;
++    const started=epoch;
+     const g = await ensureGraph();
+-    if (!g) return;
++    if (!g || started!==epoch || !window.DualSFX?.get()) return;
+ 
+     try { g.poly.set({ oscillator: { type: sig.wave } }); } catch(_){}
+     try { g.poly.releaseAll(Tone.now()); } catch(_){}
+@@ -8871,6 +8881,10 @@
+     setTimeout(boot, 200);
+   })();
+ 
++  window.addEventListener("dual:sfx-change",e=>{
++    epoch++;
++    if(graph){graph.output.gain.value=e.detail.enabled?1:0;if(!e.detail.enabled){try{graph.poly.releaseAll();}catch(_){}}}
++  });
+   window.KOBTransition = {
+     play, signatures: SIG,
+     preview(arch){ play(arch); }
+@@ -8908,6 +8922,45 @@
+ })();
+ 
+ 
++</script>
++<script data-engine="72b-media-sync.js">
++/* Δ7 Media Sync — canonical IFSW state, cooperative local Mônada only. */
++(function(){
++  'use strict';
++  if(window.KOBMediaSync || location.origin === 'null') return;
++  const expected = new URL('apps/universo/monada.html', document.baseURI);
++  if(expected.origin !== location.origin) return;
++  const kinds = ['tts','sfx'];
++  const api = kind => kind === 'tts' ? window.DualTTS : window.DualSFX;
++  const read = () => ({tts:api('tts')?.get(),sfx:api('sfx')?.get()});
++  function peer(f){
++    try {
++      if(!f.isConnected || f.hasAttribute('srcdoc') || f.contentWindow.location.origin !== expected.origin) return null;
++      const u = new URL(f.contentWindow.location.href);
++      return u.pathname === expected.pathname ? f.contentWindow : null;
++    } catch (_) { return null; }
++  }
++  function find(w){return Array.from(document.querySelectorAll('iframe.win-frame')).find(f => peer(f) === w);}
++  function sync(f){
++    const w=peer(f); if(!w)return;
++    try {w.KOBMediaPeer?.apply(read());} catch (_) {}
++  }
++  function syncAll(){document.querySelectorAll('iframe.win-frame').forEach(sync);}
++  window.KOBMediaSync = Object.freeze({
++    initial(w){return find(w) ? read() : null;},
++    ready(w){const f=find(w); if(f)sync(f); return !!f;},
++    request(w,kind,enabled){
++      if(!find(w) || !kinds.includes(kind) || typeof enabled !== 'boolean') return false;
++      const a=api(kind); if(!a)return false;
++      if(a.get()!==enabled)a.set(enabled,{silent:true}); else syncAll();
++      return true;
++    },
++    snapshot:read
++  });
++  for(const k of kinds)window.addEventListener('dual:'+k+'-change',syncAll);
++  document.addEventListener('load',e=>{if(e.target.matches?.('iframe.win-frame'))sync(e.target);},true);
++  syncAll();
++})();
+ </script>
+   <script data-engine="48-cobos.js" data-id="ifsw-48-cobos.js" data-source="modules/48-cobos.js">
+ 
+--- a/iFSw72K*.html
++++ b/iFSw72K*.html
+@@ -364,6 +364,7 @@
+   <script data-engine="46-di-icon.js" data-id="ifsw-46-di-icon.js" data-source="modules/46-di-icon.js" src="kard-b/js/70-46-di-icon.js"></script>
+   <script data-engine="70-transition-melody.js" data-id="ifsw-70-transition-melody.js" data-source="modules/70-transition-melody.js" src="kard-b/js/71-70-transition-melody.js"></script>
+   <script data-engine="47-cob-theme-sync.js" data-id="ifsw-47-cob-theme-sync.js" data-source="modules/47-cob-theme-sync.js" src="kard-b/js/72-47-cob-theme-sync.js"></script>
++<script data-engine="72b-media-sync.js" src="kard-b/js/72b-media-sync.js"></script>
+   <script data-engine="48-cobos.js" data-id="ifsw-48-cobos.js" data-source="modules/48-cobos.js" src="kard-b/js/73-48-cobos.js"></script>
+ 
+ <script data-kob-patch="beauty-v5" data-id="ifsw-patch-31.js" data-source="modules/patch-31.js" src="kard-b/js/74-patch-31.js"></script>
+--- a/index-monada-trusted.html
++++ b/index-monada-trusted.html
+@@ -379,6 +379,7 @@
+   <script data-engine="46-di-icon.js" data-id="ifsw-46-di-icon.js" data-source="modules/46-di-icon.js" src="kard-b/js/70-46-di-icon.js"></script>
+   <script data-engine="70-transition-melody.js" data-id="ifsw-70-transition-melody.js" data-source="modules/70-transition-melody.js" src="kard-b/js/71-70-transition-melody.js"></script>
+   <script data-engine="47-cob-theme-sync.js" data-id="ifsw-47-cob-theme-sync.js" data-source="modules/47-cob-theme-sync.js" src="kard-b/js/72-47-cob-theme-sync.js"></script>
++<script data-engine="72b-media-sync.js" src="kard-b/js/72b-media-sync.js"></script>
+   <script data-engine="48-cobos.js" data-id="ifsw-48-cobos.js" data-source="modules/48-cobos.js" src="kard-b/js/73-48-cobos.js"></script>
+ 
+ <script data-kob-patch="beauty-v5" data-id="ifsw-patch-31.js" data-source="modules/patch-31.js" src="kard-b/js/74-patch-31.js"></script>
+--- a/index-monada.html
++++ b/index-monada.html
+@@ -379,6 +379,7 @@
+   <script data-engine="46-di-icon.js" data-id="ifsw-46-di-icon.js" data-source="modules/46-di-icon.js" src="kard-b/js/70-46-di-icon.js"></script>
+   <script data-engine="70-transition-melody.js" data-id="ifsw-70-transition-melody.js" data-source="modules/70-transition-melody.js" src="kard-b/js/71-70-transition-melody.js"></script>
+   <script data-engine="47-cob-theme-sync.js" data-id="ifsw-47-cob-theme-sync.js" data-source="modules/47-cob-theme-sync.js" src="kard-b/js/72-47-cob-theme-sync.js"></script>
++<script data-engine="72b-media-sync.js" src="kard-b/js/72b-media-sync.js"></script>
+   <script data-engine="48-cobos.js" data-id="ifsw-48-cobos.js" data-source="modules/48-cobos.js" src="kard-b/js/73-48-cobos.js"></script>
+ 
+ <script data-kob-patch="beauty-v5" data-id="ifsw-patch-31.js" data-source="modules/patch-31.js" src="kard-b/js/74-patch-31.js"></script>
+--- a/index-trusted.html
++++ b/index-trusted.html
+@@ -379,6 +379,7 @@
+   <script data-engine="46-di-icon.js" data-id="ifsw-46-di-icon.js" data-source="modules/46-di-icon.js" src="kard-b/js/70-46-di-icon.js"></script>
+   <script data-engine="70-transition-melody.js" data-id="ifsw-70-transition-melody.js" data-source="modules/70-transition-melody.js" src="kard-b/js/71-70-transition-melody.js"></script>
+   <script data-engine="47-cob-theme-sync.js" data-id="ifsw-47-cob-theme-sync.js" data-source="modules/47-cob-theme-sync.js" src="kard-b/js/72-47-cob-theme-sync.js"></script>
++<script data-engine="72b-media-sync.js" src="kard-b/js/72b-media-sync.js"></script>
+   <script data-engine="48-cobos.js" data-id="ifsw-48-cobos.js" data-source="modules/48-cobos.js" src="kard-b/js/73-48-cobos.js"></script>
+ 
+ <script data-kob-patch="beauty-v5" data-id="ifsw-patch-31.js" data-source="modules/patch-31.js" src="kard-b/js/74-patch-31.js"></script>
+--- a/index.html
++++ b/index.html
+@@ -379,6 +379,7 @@
+   <script data-engine="46-di-icon.js" data-id="ifsw-46-di-icon.js" data-source="modules/46-di-icon.js" src="kard-b/js/70-46-di-icon.js"></script>
+   <script data-engine="70-transition-melody.js" data-id="ifsw-70-transition-melody.js" data-source="modules/70-transition-melody.js" src="kard-b/js/71-70-transition-melody.js"></script>
+   <script data-engine="47-cob-theme-sync.js" data-id="ifsw-47-cob-theme-sync.js" data-source="modules/47-cob-theme-sync.js" src="kard-b/js/72-47-cob-theme-sync.js"></script>
++<script data-engine="72b-media-sync.js" src="kard-b/js/72b-media-sync.js"></script>
+   <script data-engine="48-cobos.js" data-id="ifsw-48-cobos.js" data-source="modules/48-cobos.js" src="kard-b/js/73-48-cobos.js"></script>
+ 
+ <script data-kob-patch="beauty-v5" data-id="ifsw-patch-31.js" data-source="modules/patch-31.js" src="kard-b/js/74-patch-31.js"></script>
+--- a/kard-b/js/60-13-sfx.js
++++ b/kard-b/js/60-13-sfx.js
+@@ -11,6 +11,7 @@
+     off: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><line x1="2" y1="2" x2="22" y2="22"></line></svg>'
+   };
+ 
++  let sfxEpoch=0;
+   const SND = { enabled: true, started: false, synths: {}, reverb: null, delay: null };
+   const KOBSonoro = window.KOBSonoro = window.KOBSonoro || {};
+ 
+@@ -28,7 +29,9 @@
+     if (typeof Tone === "undefined") return false;
+     try {
+       await Tone.start();
+-      const lim = new Tone.Limiter(-2).toDestination();
++      if(SND.started)return true;
++      SND.output = new Tone.Gain(SND.enabled ? 1 : 0).toDestination();
++      const lim = new Tone.Limiter(-2).connect(SND.output);
+       SND.reverb = new Tone.Reverb({ decay: 3.2, wet: 0.38 }).connect(lim);
+       SND.delay  = new Tone.FeedbackDelay("8n", 0.24).connect(SND.reverb);
+ 
+@@ -48,7 +51,8 @@
+ 
+   KOBSonoro.sfx = async function(desc, colorCtx) {
+     if (!SND.enabled) return false;
+-    if (!await ensureAudio()) return false;
++    const epoch=sfxEpoch;
++    if (!await ensureAudio() || !SND.enabled || epoch!==sfxEpoch) return false;
+     const body = document.body;
+     const d = String(desc || "").toLowerCase();
+     const now = Tone.now();
+@@ -89,12 +93,15 @@
+   };
+ 
+   function stopSFX() {
+-    try { Object.keys(SND.synths).forEach(k => SND.synths[k]?.releaseAll?.()); } catch (_) {}
++    try { Object.keys(SND.synths).forEach(k => (SND.synths[k]?.releaseAll ? SND.synths[k].releaseAll() : SND.synths[k]?.triggerRelease?.())); } catch (_) {}
+   };
+ 
+-  function applySFX(enabled) {
++  function applySFX(enabled, options={}) {
+     const isOn = Boolean(enabled);
++    const changed = SND.enabled !== isOn;
++    if(changed)sfxEpoch++;
+     SND.enabled = isOn;
++    if(SND.output) SND.output.gain.value=isOn?1:0;
+     ROOT.dataset.sfx = isOn ? "on" : "off";
+ 
+     if (SFX_DOT) {
+@@ -106,7 +113,7 @@
+     }
+ 
+     if (!isOn) stopSFX();
+-    else KOBSonoro.sfx("bubble");
++    else if(changed && !options.silent) KOBSonoro.sfx("bubble");
+ 
+     try { localStorage.setItem(SFX_STORAGE_KEY, String(isOn)); } catch (_) {}
+ 
+@@ -122,7 +129,7 @@
+   }
+ 
+   window.DualSFX = {
+-    set(enabled) { applySFX(enabled); },
++    set(enabled, options) { applySFX(enabled, options); },
+     toggle() { applySFX(ROOT.dataset.sfx !== "on"); },
+     get() { return ROOT.dataset.sfx === "on"; },
+     sfx: KOBSonoro.sfx
+@@ -136,7 +143,7 @@
+   }
+ 
+ 
+-applySFX(getInitialSFX());
++applySFX(getInitialSFX(),{silent:true});
+ })();
+ 
+ 
+--- a/kard-b/js/71-70-transition-melody.js
++++ b/kard-b/js/71-70-transition-melody.js
+@@ -29,14 +29,16 @@
+     INFODOSE: { root:57, notes:[0, 2, 5, 7, 9, 12, 9],    dur:0.11, gap:0.06, wave:'sine'     }
+   };
+ 
+-  let graph = null;
++  let graph = null, epoch=0;
+   async function ensureGraph(){
+     if (graph) return graph;
+     if(typeof window.KOBLoadTone === "function") await window.KOBLoadTone();
+     if (typeof Tone === 'undefined') return null;
+     try { await Tone.start(); } catch(_){}
++    if(graph)return graph;
+     try {
+-      const lim = new Tone.Limiter(-2).toDestination();
++      const output=new Tone.Gain(window.DualSFX?.get()?1:0).toDestination();
++      const lim = new Tone.Limiter(-2).connect(output);
+       const rev = new Tone.Reverb({ decay:2.8, wet:.45 }).connect(lim);
+       const delay = new Tone.FeedbackDelay('8n', .25).connect(rev);
+       const poly = new Tone.PolySynth(Tone.Synth, {
+@@ -45,7 +47,7 @@
+       }).connect(delay);
+       poly.volume.value = -8;
+       poly.maxPolyphony = 12;
+-      graph = { poly, rev };
++      graph = { poly, rev, output };
+       return graph;
+     } catch(e){ console.warn('[melody]', e); return null; }
+   }
+@@ -53,8 +55,9 @@
+   async function play(arch){
+     if(!window.DualSFX?.get())return; const a = String(arch || 'KOBLLUX').toUpperCase();
+     const sig = SIG[a] || SIG.KOBLLUX;
++    const started=epoch;
+     const g = await ensureGraph();
+-    if (!g) return;
++    if (!g || started!==epoch || !window.DualSFX?.get()) return;
+ 
+     try { g.poly.set({ oscillator: { type: sig.wave } }); } catch(_){}
+     try { g.poly.releaseAll(Tone.now()); } catch(_){}
+@@ -86,6 +89,10 @@
+     setTimeout(boot, 200);
+   })();
+ 
++  window.addEventListener("dual:sfx-change",e=>{
++    epoch++;
++    if(graph){graph.output.gain.value=e.detail.enabled?1:0;if(!e.detail.enabled){try{graph.poly.releaseAll();}catch(_){}}}
++  });
+   window.KOBTransition = {
+     play, signatures: SIG,
+     preview(arch){ play(arch); }
+--- /dev/null
++++ b/kard-b/js/72b-media-sync.js
+@@ -0,0 +1,37 @@
++/* Δ7 Media Sync — canonical IFSW state, cooperative local Mônada only. */
++(function(){
++  'use strict';
++  if(window.KOBMediaSync || location.origin === 'null') return;
++  const expected = new URL('apps/universo/monada.html', document.baseURI);
++  if(expected.origin !== location.origin) return;
++  const kinds = ['tts','sfx'];
++  const api = kind => kind === 'tts' ? window.DualTTS : window.DualSFX;
++  const read = () => ({tts:api('tts')?.get(),sfx:api('sfx')?.get()});
++  function peer(f){
++    try {
++      if(!f.isConnected || f.hasAttribute('srcdoc') || f.contentWindow.location.origin !== expected.origin) return null;
++      const u = new URL(f.contentWindow.location.href);
++      return u.pathname === expected.pathname ? f.contentWindow : null;
++    } catch (_) { return null; }
++  }
++  function find(w){return Array.from(document.querySelectorAll('iframe.win-frame')).find(f => peer(f) === w);}
++  function sync(f){
++    const w=peer(f); if(!w)return;
++    try {w.KOBMediaPeer?.apply(read());} catch (_) {}
++  }
++  function syncAll(){document.querySelectorAll('iframe.win-frame').forEach(sync);}
++  window.KOBMediaSync = Object.freeze({
++    initial(w){return find(w) ? read() : null;},
++    ready(w){const f=find(w); if(f)sync(f); return !!f;},
++    request(w,kind,enabled){
++      if(!find(w) || !kinds.includes(kind) || typeof enabled !== 'boolean') return false;
++      const a=api(kind); if(!a)return false;
++      if(a.get()!==enabled)a.set(enabled,{silent:true}); else syncAll();
++      return true;
++    },
++    snapshot:read
++  });
++  for(const k of kinds)window.addEventListener('dual:'+k+'-change',syncAll);
++  document.addEventListener('load',e=>{if(e.target.matches?.('iframe.win-frame'))sync(e.target);},true);
++  syncAll();
++})();
+--- a/monolito/iFSw72-KardB-Livro-Vivo-KOBLLUX-Session-Glass-D7.html
++++ b/monolito/iFSw72-KardB-Livro-Vivo-KOBLLUX-Session-Glass-D7.html
+@@ -7805,6 +7805,7 @@
+     off: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><line x1="2" y1="2" x2="22" y2="22"></line></svg>'
+   };
+ 
++  let sfxEpoch=0;
+   const SND = { enabled: true, started: false, synths: {}, reverb: null, delay: null };
+   const KOBSonoro = window.KOBSonoro = window.KOBSonoro || {};
+ 
+@@ -7822,7 +7823,9 @@
+     if (typeof Tone === "undefined") return false;
+     try {
+       await Tone.start();
+-      const lim = new Tone.Limiter(-2).toDestination();
++      if(SND.started)return true;
++      SND.output = new Tone.Gain(SND.enabled ? 1 : 0).toDestination();
++      const lim = new Tone.Limiter(-2).connect(SND.output);
+       SND.reverb = new Tone.Reverb({ decay: 3.2, wet: 0.38 }).connect(lim);
+       SND.delay  = new Tone.FeedbackDelay("8n", 0.24).connect(SND.reverb);
+ 
+@@ -7842,7 +7845,8 @@
+ 
+   KOBSonoro.sfx = async function(desc, colorCtx) {
+     if (!SND.enabled) return false;
+-    if (!await ensureAudio()) return false;
++    const epoch=sfxEpoch;
++    if (!await ensureAudio() || !SND.enabled || epoch!==sfxEpoch) return false;
+     const body = document.body;
+     const d = String(desc || "").toLowerCase();
+     const now = Tone.now();
+@@ -7883,12 +7887,15 @@
+   };
+ 
+   function stopSFX() {
+-    try { Object.keys(SND.synths).forEach(k => SND.synths[k]?.releaseAll?.()); } catch (_) {}
++    try { Object.keys(SND.synths).forEach(k => (SND.synths[k]?.releaseAll ? SND.synths[k].releaseAll() : SND.synths[k]?.triggerRelease?.())); } catch (_) {}
+   };
+ 
+-  function applySFX(enabled) {
++  function applySFX(enabled, options={}) {
+     const isOn = Boolean(enabled);
++    const changed = SND.enabled !== isOn;
++    if(changed)sfxEpoch++;
+     SND.enabled = isOn;
++    if(SND.output) SND.output.gain.value=isOn?1:0;
+     ROOT.dataset.sfx = isOn ? "on" : "off";
+ 
+     if (SFX_DOT) {
+@@ -7900,7 +7907,7 @@
+     }
+ 
+     if (!isOn) stopSFX();
+-    else KOBSonoro.sfx("bubble");
++    else if(changed && !options.silent) KOBSonoro.sfx("bubble");
+ 
+     try { localStorage.setItem(SFX_STORAGE_KEY, String(isOn)); } catch (_) {}
+ 
+@@ -7916,7 +7923,7 @@
+   }
+ 
+   window.DualSFX = {
+-    set(enabled) { applySFX(enabled); },
++    set(enabled, options) { applySFX(enabled, options); },
+     toggle() { applySFX(ROOT.dataset.sfx !== "on"); },
+     get() { return ROOT.dataset.sfx === "on"; },
+     sfx: KOBSonoro.sfx
+@@ -7930,7 +7937,7 @@
+   }
+ 
+ 
+-applySFX(getInitialSFX());
++applySFX(getInitialSFX(),{silent:true});
+ })();
+ 
+ 
+@@ -8838,14 +8845,16 @@
+     INFODOSE: { root:57, notes:[0, 2, 5, 7, 9, 12, 9],    dur:0.11, gap:0.06, wave:'sine'     }
+   };
+ 
+-  let graph = null;
++  let graph = null, epoch=0;
+   async function ensureGraph(){
+     if (graph) return graph;
+     if(typeof window.KOBLoadTone === "function") await window.KOBLoadTone();
+     if (typeof Tone === 'undefined') return null;
+     try { await Tone.start(); } catch(_){}
++    if(graph)return graph;
+     try {
+-      const lim = new Tone.Limiter(-2).toDestination();
++      const output=new Tone.Gain(window.DualSFX?.get()?1:0).toDestination();
++      const lim = new Tone.Limiter(-2).connect(output);
+       const rev = new Tone.Reverb({ decay:2.8, wet:.45 }).connect(lim);
+       const delay = new Tone.FeedbackDelay('8n', .25).connect(rev);
+       const poly = new Tone.PolySynth(Tone.Synth, {
+@@ -8854,7 +8863,7 @@
+       }).connect(delay);
+       poly.volume.value = -8;
+       poly.maxPolyphony = 12;
+-      graph = { poly, rev };
++      graph = { poly, rev, output };
+       return graph;
+     } catch(e){ console.warn('[melody]', e); return null; }
+   }
+@@ -8862,8 +8871,9 @@
+   async function play(arch){
+     if(!window.DualSFX?.get())return; const a = String(arch || 'KOBLLUX').toUpperCase();
+     const sig = SIG[a] || SIG.KOBLLUX;
++    const started=epoch;
+     const g = await ensureGraph();
+-    if (!g) return;
++    if (!g || started!==epoch || !window.DualSFX?.get()) return;
+ 
+     try { g.poly.set({ oscillator: { type: sig.wave } }); } catch(_){}
+     try { g.poly.releaseAll(Tone.now()); } catch(_){}
+@@ -8895,6 +8905,10 @@
+     setTimeout(boot, 200);
+   })();
+ 
++  window.addEventListener("dual:sfx-change",e=>{
++    epoch++;
++    if(graph){graph.output.gain.value=e.detail.enabled?1:0;if(!e.detail.enabled){try{graph.poly.releaseAll();}catch(_){}}}
++  });
+   window.KOBTransition = {
+     play, signatures: SIG,
+     preview(arch){ play(arch); }
+@@ -8932,6 +8946,45 @@
+ })();
+ 
+ 
++</script>
++<script data-engine="72b-media-sync.js">
++/* Δ7 Media Sync — canonical IFSW state, cooperative local Mônada only. */
++(function(){
++  'use strict';
++  if(window.KOBMediaSync || location.origin === 'null') return;
++  const expected = new URL('apps/universo/monada.html', document.baseURI);
++  if(expected.origin !== location.origin) return;
++  const kinds = ['tts','sfx'];
++  const api = kind => kind === 'tts' ? window.DualTTS : window.DualSFX;
++  const read = () => ({tts:api('tts')?.get(),sfx:api('sfx')?.get()});
++  function peer(f){
++    try {
++      if(!f.isConnected || f.hasAttribute('srcdoc') || f.contentWindow.location.origin !== expected.origin) return null;
++      const u = new URL(f.contentWindow.location.href);
++      return u.pathname === expected.pathname ? f.contentWindow : null;
++    } catch (_) { return null; }
++  }
++  function find(w){return Array.from(document.querySelectorAll('iframe.win-frame')).find(f => peer(f) === w);}
++  function sync(f){
++    const w=peer(f); if(!w)return;
++    try {w.KOBMediaPeer?.apply(read());} catch (_) {}
++  }
++  function syncAll(){document.querySelectorAll('iframe.win-frame').forEach(sync);}
++  window.KOBMediaSync = Object.freeze({
++    initial(w){return find(w) ? read() : null;},
++    ready(w){const f=find(w); if(f)sync(f); return !!f;},
++    request(w,kind,enabled){
++      if(!find(w) || !kinds.includes(kind) || typeof enabled !== 'boolean') return false;
++      const a=api(kind); if(!a)return false;
++      if(a.get()!==enabled)a.set(enabled,{silent:true}); else syncAll();
++      return true;
++    },
++    snapshot:read
++  });
++  for(const k of kinds)window.addEventListener('dual:'+k+'-change',syncAll);
++  document.addEventListener('load',e=>{if(e.target.matches?.('iframe.win-frame'))sync(e.target);},true);
++  syncAll();
++})();
+ </script>
+   <script data-engine="48-cobos.js" data-id="ifsw-48-cobos.js" data-source="modules/48-cobos.js">
+ 
+--- a/monolito/iFSw72-KardB-Livro-Vivo-KOBLLUX-Session-Glass-Trusted-D7.html
++++ b/monolito/iFSw72-KardB-Livro-Vivo-KOBLLUX-Session-Glass-Trusted-D7.html
+@@ -7805,6 +7805,7 @@
+     off: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><line x1="2" y1="2" x2="22" y2="22"></line></svg>'
+   };
+ 
++  let sfxEpoch=0;
+   const SND = { enabled: true, started: false, synths: {}, reverb: null, delay: null };
+   const KOBSonoro = window.KOBSonoro = window.KOBSonoro || {};
+ 
+@@ -7822,7 +7823,9 @@
+     if (typeof Tone === "undefined") return false;
+     try {
+       await Tone.start();
+-      const lim = new Tone.Limiter(-2).toDestination();
++      if(SND.started)return true;
++      SND.output = new Tone.Gain(SND.enabled ? 1 : 0).toDestination();
++      const lim = new Tone.Limiter(-2).connect(SND.output);
+       SND.reverb = new Tone.Reverb({ decay: 3.2, wet: 0.38 }).connect(lim);
+       SND.delay  = new Tone.FeedbackDelay("8n", 0.24).connect(SND.reverb);
+ 
+@@ -7842,7 +7845,8 @@
+ 
+   KOBSonoro.sfx = async function(desc, colorCtx) {
+     if (!SND.enabled) return false;
+-    if (!await ensureAudio()) return false;
++    const epoch=sfxEpoch;
++    if (!await ensureAudio() || !SND.enabled || epoch!==sfxEpoch) return false;
+     const body = document.body;
+     const d = String(desc || "").toLowerCase();
+     const now = Tone.now();
+@@ -7883,12 +7887,15 @@
+   };
+ 
+   function stopSFX() {
+-    try { Object.keys(SND.synths).forEach(k => SND.synths[k]?.releaseAll?.()); } catch (_) {}
++    try { Object.keys(SND.synths).forEach(k => (SND.synths[k]?.releaseAll ? SND.synths[k].releaseAll() : SND.synths[k]?.triggerRelease?.())); } catch (_) {}
+   };
+ 
+-  function applySFX(enabled) {
++  function applySFX(enabled, options={}) {
+     const isOn = Boolean(enabled);
++    const changed = SND.enabled !== isOn;
++    if(changed)sfxEpoch++;
+     SND.enabled = isOn;
++    if(SND.output) SND.output.gain.value=isOn?1:0;
+     ROOT.dataset.sfx = isOn ? "on" : "off";
+ 
+     if (SFX_DOT) {
+@@ -7900,7 +7907,7 @@
+     }
+ 
+     if (!isOn) stopSFX();
+-    else KOBSonoro.sfx("bubble");
++    else if(changed && !options.silent) KOBSonoro.sfx("bubble");
+ 
+     try { localStorage.setItem(SFX_STORAGE_KEY, String(isOn)); } catch (_) {}
+ 
+@@ -7916,7 +7923,7 @@
+   }
+ 
+   window.DualSFX = {
+-    set(enabled) { applySFX(enabled); },
++    set(enabled, options) { applySFX(enabled, options); },
+     toggle() { applySFX(ROOT.dataset.sfx !== "on"); },
+     get() { return ROOT.dataset.sfx === "on"; },
+     sfx: KOBSonoro.sfx
+@@ -7930,7 +7937,7 @@
+   }
+ 
+ 
+-applySFX(getInitialSFX());
++applySFX(getInitialSFX(),{silent:true});
+ })();
+ 
+ 
+@@ -8838,14 +8845,16 @@
+     INFODOSE: { root:57, notes:[0, 2, 5, 7, 9, 12, 9],    dur:0.11, gap:0.06, wave:'sine'     }
+   };
+ 
+-  let graph = null;
++  let graph = null, epoch=0;
+   async function ensureGraph(){
+     if (graph) return graph;
+     if(typeof window.KOBLoadTone === "function") await window.KOBLoadTone();
+     if (typeof Tone === 'undefined') return null;
+     try { await Tone.start(); } catch(_){}
++    if(graph)return graph;
+     try {
+-      const lim = new Tone.Limiter(-2).toDestination();
++      const output=new Tone.Gain(window.DualSFX?.get()?1:0).toDestination();
++      const lim = new Tone.Limiter(-2).connect(output);
+       const rev = new Tone.Reverb({ decay:2.8, wet:.45 }).connect(lim);
+       const delay = new Tone.FeedbackDelay('8n', .25).connect(rev);
+       const poly = new Tone.PolySynth(Tone.Synth, {
+@@ -8854,7 +8863,7 @@
+       }).connect(delay);
+       poly.volume.value = -8;
+       poly.maxPolyphony = 12;
+-      graph = { poly, rev };
++      graph = { poly, rev, output };
+       return graph;
+     } catch(e){ console.warn('[melody]', e); return null; }
+   }
+@@ -8862,8 +8871,9 @@
+   async function play(arch){
+     if(!window.DualSFX?.get())return; const a = String(arch || 'KOBLLUX').toUpperCase();
+     const sig = SIG[a] || SIG.KOBLLUX;
++    const started=epoch;
+     const g = await ensureGraph();
+-    if (!g) return;
++    if (!g || started!==epoch || !window.DualSFX?.get()) return;
+ 
+     try { g.poly.set({ oscillator: { type: sig.wave } }); } catch(_){}
+     try { g.poly.releaseAll(Tone.now()); } catch(_){}
+@@ -8895,6 +8905,10 @@
+     setTimeout(boot, 200);
+   })();
+ 
++  window.addEventListener("dual:sfx-change",e=>{
++    epoch++;
++    if(graph){graph.output.gain.value=e.detail.enabled?1:0;if(!e.detail.enabled){try{graph.poly.releaseAll();}catch(_){}}}
++  });
+   window.KOBTransition = {
+     play, signatures: SIG,
+     preview(arch){ play(arch); }
+@@ -8932,6 +8946,45 @@
+ })();
+ 
+ 
++</script>
++<script data-engine="72b-media-sync.js">
++/* Δ7 Media Sync — canonical IFSW state, cooperative local Mônada only. */
++(function(){
++  'use strict';
++  if(window.KOBMediaSync || location.origin === 'null') return;
++  const expected = new URL('apps/universo/monada.html', document.baseURI);
++  if(expected.origin !== location.origin) return;
++  const kinds = ['tts','sfx'];
++  const api = kind => kind === 'tts' ? window.DualTTS : window.DualSFX;
++  const read = () => ({tts:api('tts')?.get(),sfx:api('sfx')?.get()});
++  function peer(f){
++    try {
++      if(!f.isConnected || f.hasAttribute('srcdoc') || f.contentWindow.location.origin !== expected.origin) return null;
++      const u = new URL(f.contentWindow.location.href);
++      return u.pathname === expected.pathname ? f.contentWindow : null;
++    } catch (_) { return null; }
++  }
++  function find(w){return Array.from(document.querySelectorAll('iframe.win-frame')).find(f => peer(f) === w);}
++  function sync(f){
++    const w=peer(f); if(!w)return;
++    try {w.KOBMediaPeer?.apply(read());} catch (_) {}
++  }
++  function syncAll(){document.querySelectorAll('iframe.win-frame').forEach(sync);}
++  window.KOBMediaSync = Object.freeze({
++    initial(w){return find(w) ? read() : null;},
++    ready(w){const f=find(w); if(f)sync(f); return !!f;},
++    request(w,kind,enabled){
++      if(!find(w) || !kinds.includes(kind) || typeof enabled !== 'boolean') return false;
++      const a=api(kind); if(!a)return false;
++      if(a.get()!==enabled)a.set(enabled,{silent:true}); else syncAll();
++      return true;
++    },
++    snapshot:read
++  });
++  for(const k of kinds)window.addEventListener('dual:'+k+'-change',syncAll);
++  document.addEventListener('load',e=>{if(e.target.matches?.('iframe.win-frame'))sync(e.target);},true);
++  syncAll();
++})();
+ </script>
+   <script data-engine="48-cobos.js" data-id="ifsw-48-cobos.js" data-source="modules/48-cobos.js">
+ 
+--- a/monolito/iFSw72-KardB-Livro-Vivo-Linha-Unica-Trusted-D7.html
++++ b/monolito/iFSw72-KardB-Livro-Vivo-Linha-Unica-Trusted-D7.html
+@@ -7782,6 +7782,7 @@
+     off: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><line x1="2" y1="2" x2="22" y2="22"></line></svg>'
+   };
+ 
++  let sfxEpoch=0;
+   const SND = { enabled: true, started: false, synths: {}, reverb: null, delay: null };
+   const KOBSonoro = window.KOBSonoro = window.KOBSonoro || {};
+ 
+@@ -7799,7 +7800,9 @@
+     if (typeof Tone === "undefined") return false;
+     try {
+       await Tone.start();
+-      const lim = new Tone.Limiter(-2).toDestination();
++      if(SND.started)return true;
++      SND.output = new Tone.Gain(SND.enabled ? 1 : 0).toDestination();
++      const lim = new Tone.Limiter(-2).connect(SND.output);
+       SND.reverb = new Tone.Reverb({ decay: 3.2, wet: 0.38 }).connect(lim);
+       SND.delay  = new Tone.FeedbackDelay("8n", 0.24).connect(SND.reverb);
+ 
+@@ -7819,7 +7822,8 @@
+ 
+   KOBSonoro.sfx = async function(desc, colorCtx) {
+     if (!SND.enabled) return false;
+-    if (!await ensureAudio()) return false;
++    const epoch=sfxEpoch;
++    if (!await ensureAudio() || !SND.enabled || epoch!==sfxEpoch) return false;
+     const body = document.body;
+     const d = String(desc || "").toLowerCase();
+     const now = Tone.now();
+@@ -7860,12 +7864,15 @@
+   };
+ 
+   function stopSFX() {
+-    try { Object.keys(SND.synths).forEach(k => SND.synths[k]?.releaseAll?.()); } catch (_) {}
++    try { Object.keys(SND.synths).forEach(k => (SND.synths[k]?.releaseAll ? SND.synths[k].releaseAll() : SND.synths[k]?.triggerRelease?.())); } catch (_) {}
+   };
+ 
+-  function applySFX(enabled) {
++  function applySFX(enabled, options={}) {
+     const isOn = Boolean(enabled);
++    const changed = SND.enabled !== isOn;
++    if(changed)sfxEpoch++;
+     SND.enabled = isOn;
++    if(SND.output) SND.output.gain.value=isOn?1:0;
+     ROOT.dataset.sfx = isOn ? "on" : "off";
+ 
+     if (SFX_DOT) {
+@@ -7877,7 +7884,7 @@
+     }
+ 
+     if (!isOn) stopSFX();
+-    else KOBSonoro.sfx("bubble");
++    else if(changed && !options.silent) KOBSonoro.sfx("bubble");
+ 
+     try { localStorage.setItem(SFX_STORAGE_KEY, String(isOn)); } catch (_) {}
+ 
+@@ -7893,7 +7900,7 @@
+   }
+ 
+   window.DualSFX = {
+-    set(enabled) { applySFX(enabled); },
++    set(enabled, options) { applySFX(enabled, options); },
+     toggle() { applySFX(ROOT.dataset.sfx !== "on"); },
+     get() { return ROOT.dataset.sfx === "on"; },
+     sfx: KOBSonoro.sfx
+@@ -7907,7 +7914,7 @@
+   }
+ 
+ 
+-applySFX(getInitialSFX());
++applySFX(getInitialSFX(),{silent:true});
+ })();
+ 
+ 
+@@ -8815,14 +8822,16 @@
+     INFODOSE: { root:57, notes:[0, 2, 5, 7, 9, 12, 9],    dur:0.11, gap:0.06, wave:'sine'     }
+   };
+ 
+-  let graph = null;
++  let graph = null, epoch=0;
+   async function ensureGraph(){
+     if (graph) return graph;
+     if(typeof window.KOBLoadTone === "function") await window.KOBLoadTone();
+     if (typeof Tone === 'undefined') return null;
+     try { await Tone.start(); } catch(_){}
++    if(graph)return graph;
+     try {
+-      const lim = new Tone.Limiter(-2).toDestination();
++      const output=new Tone.Gain(window.DualSFX?.get()?1:0).toDestination();
++      const lim = new Tone.Limiter(-2).connect(output);
+       const rev = new Tone.Reverb({ decay:2.8, wet:.45 }).connect(lim);
+       const delay = new Tone.FeedbackDelay('8n', .25).connect(rev);
+       const poly = new Tone.PolySynth(Tone.Synth, {
+@@ -8831,7 +8840,7 @@
+       }).connect(delay);
+       poly.volume.value = -8;
+       poly.maxPolyphony = 12;
+-      graph = { poly, rev };
++      graph = { poly, rev, output };
+       return graph;
+     } catch(e){ console.warn('[melody]', e); return null; }
+   }
+@@ -8839,8 +8848,9 @@
+   async function play(arch){
+     if(!window.DualSFX?.get())return; const a = String(arch || 'KOBLLUX').toUpperCase();
+     const sig = SIG[a] || SIG.KOBLLUX;
++    const started=epoch;
+     const g = await ensureGraph();
+-    if (!g) return;
++    if (!g || started!==epoch || !window.DualSFX?.get()) return;
+ 
+     try { g.poly.set({ oscillator: { type: sig.wave } }); } catch(_){}
+     try { g.poly.releaseAll(Tone.now()); } catch(_){}
+@@ -8872,6 +8882,10 @@
+     setTimeout(boot, 200);
+   })();
+ 
++  window.addEventListener("dual:sfx-change",e=>{
++    epoch++;
++    if(graph){graph.output.gain.value=e.detail.enabled?1:0;if(!e.detail.enabled){try{graph.poly.releaseAll();}catch(_){}}}
++  });
+   window.KOBTransition = {
+     play, signatures: SIG,
+     preview(arch){ play(arch); }
+@@ -8909,6 +8923,45 @@
+ })();
+ 
+ 
++</script>
++<script data-engine="72b-media-sync.js">
++/* Δ7 Media Sync — canonical IFSW state, cooperative local Mônada only. */
++(function(){
++  'use strict';
++  if(window.KOBMediaSync || location.origin === 'null') return;
++  const expected = new URL('apps/universo/monada.html', document.baseURI);
++  if(expected.origin !== location.origin) return;
++  const kinds = ['tts','sfx'];
++  const api = kind => kind === 'tts' ? window.DualTTS : window.DualSFX;
++  const read = () => ({tts:api('tts')?.get(),sfx:api('sfx')?.get()});
++  function peer(f){
++    try {
++      if(!f.isConnected || f.hasAttribute('srcdoc') || f.contentWindow.location.origin !== expected.origin) return null;
++      const u = new URL(f.contentWindow.location.href);
++      return u.pathname === expected.pathname ? f.contentWindow : null;
++    } catch (_) { return null; }
++  }
++  function find(w){return Array.from(document.querySelectorAll('iframe.win-frame')).find(f => peer(f) === w);}
++  function sync(f){
++    const w=peer(f); if(!w)return;
++    try {w.KOBMediaPeer?.apply(read());} catch (_) {}
++  }
++  function syncAll(){document.querySelectorAll('iframe.win-frame').forEach(sync);}
++  window.KOBMediaSync = Object.freeze({
++    initial(w){return find(w) ? read() : null;},
++    ready(w){const f=find(w); if(f)sync(f); return !!f;},
++    request(w,kind,enabled){
++      if(!find(w) || !kinds.includes(kind) || typeof enabled !== 'boolean') return false;
++      const a=api(kind); if(!a)return false;
++      if(a.get()!==enabled)a.set(enabled,{silent:true}); else syncAll();
++      return true;
++    },
++    snapshot:read
++  });
++  for(const k of kinds)window.addEventListener('dual:'+k+'-change',syncAll);
++  document.addEventListener('load',e=>{if(e.target.matches?.('iframe.win-frame'))sync(e.target);},true);
++  syncAll();
++})();
+ </script>
+   <script data-engine="48-cobos.js" data-id="ifsw-48-cobos.js" data-source="modules/48-cobos.js">
+ 
+--- a/monolito/iFSw72-KardB-Livro-Vivo-Linha-Unica.html
++++ b/monolito/iFSw72-KardB-Livro-Vivo-Linha-Unica.html
+@@ -7782,6 +7782,7 @@
+     off: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><line x1="2" y1="2" x2="22" y2="22"></line></svg>'
+   };
+ 
++  let sfxEpoch=0;
+   const SND = { enabled: true, started: false, synths: {}, reverb: null, delay: null };
+   const KOBSonoro = window.KOBSonoro = window.KOBSonoro || {};
+ 
+@@ -7799,7 +7800,9 @@
+     if (typeof Tone === "undefined") return false;
+     try {
+       await Tone.start();
+-      const lim = new Tone.Limiter(-2).toDestination();
++      if(SND.started)return true;
++      SND.output = new Tone.Gain(SND.enabled ? 1 : 0).toDestination();
++      const lim = new Tone.Limiter(-2).connect(SND.output);
+       SND.reverb = new Tone.Reverb({ decay: 3.2, wet: 0.38 }).connect(lim);
+       SND.delay  = new Tone.FeedbackDelay("8n", 0.24).connect(SND.reverb);
+ 
+@@ -7819,7 +7822,8 @@
+ 
+   KOBSonoro.sfx = async function(desc, colorCtx) {
+     if (!SND.enabled) return false;
+-    if (!await ensureAudio()) return false;
++    const epoch=sfxEpoch;
++    if (!await ensureAudio() || !SND.enabled || epoch!==sfxEpoch) return false;
+     const body = document.body;
+     const d = String(desc || "").toLowerCase();
+     const now = Tone.now();
+@@ -7860,12 +7864,15 @@
+   };
+ 
+   function stopSFX() {
+-    try { Object.keys(SND.synths).forEach(k => SND.synths[k]?.releaseAll?.()); } catch (_) {}
++    try { Object.keys(SND.synths).forEach(k => (SND.synths[k]?.releaseAll ? SND.synths[k].releaseAll() : SND.synths[k]?.triggerRelease?.())); } catch (_) {}
+   };
+ 
+-  function applySFX(enabled) {
++  function applySFX(enabled, options={}) {
+     const isOn = Boolean(enabled);
++    const changed = SND.enabled !== isOn;
++    if(changed)sfxEpoch++;
+     SND.enabled = isOn;
++    if(SND.output) SND.output.gain.value=isOn?1:0;
+     ROOT.dataset.sfx = isOn ? "on" : "off";
+ 
+     if (SFX_DOT) {
+@@ -7877,7 +7884,7 @@
+     }
+ 
+     if (!isOn) stopSFX();
+-    else KOBSonoro.sfx("bubble");
++    else if(changed && !options.silent) KOBSonoro.sfx("bubble");
+ 
+     try { localStorage.setItem(SFX_STORAGE_KEY, String(isOn)); } catch (_) {}
+ 
+@@ -7893,7 +7900,7 @@
+   }
+ 
+   window.DualSFX = {
+-    set(enabled) { applySFX(enabled); },
++    set(enabled, options) { applySFX(enabled, options); },
+     toggle() { applySFX(ROOT.dataset.sfx !== "on"); },
+     get() { return ROOT.dataset.sfx === "on"; },
+     sfx: KOBSonoro.sfx
+@@ -7907,7 +7914,7 @@
+   }
+ 
+ 
+-applySFX(getInitialSFX());
++applySFX(getInitialSFX(),{silent:true});
+ })();
+ 
+ 
+@@ -8815,14 +8822,16 @@
+     INFODOSE: { root:57, notes:[0, 2, 5, 7, 9, 12, 9],    dur:0.11, gap:0.06, wave:'sine'     }
+   };
+ 
+-  let graph = null;
++  let graph = null, epoch=0;
+   async function ensureGraph(){
+     if (graph) return graph;
+     if(typeof window.KOBLoadTone === "function") await window.KOBLoadTone();
+     if (typeof Tone === 'undefined') return null;
+     try { await Tone.start(); } catch(_){}
++    if(graph)return graph;
+     try {
+-      const lim = new Tone.Limiter(-2).toDestination();
++      const output=new Tone.Gain(window.DualSFX?.get()?1:0).toDestination();
++      const lim = new Tone.Limiter(-2).connect(output);
+       const rev = new Tone.Reverb({ decay:2.8, wet:.45 }).connect(lim);
+       const delay = new Tone.FeedbackDelay('8n', .25).connect(rev);
+       const poly = new Tone.PolySynth(Tone.Synth, {
+@@ -8831,7 +8840,7 @@
+       }).connect(delay);
+       poly.volume.value = -8;
+       poly.maxPolyphony = 12;
+-      graph = { poly, rev };
++      graph = { poly, rev, output };
+       return graph;
+     } catch(e){ console.warn('[melody]', e); return null; }
+   }
+@@ -8839,8 +8848,9 @@
+   async function play(arch){
+     if(!window.DualSFX?.get())return; const a = String(arch || 'KOBLLUX').toUpperCase();
+     const sig = SIG[a] || SIG.KOBLLUX;
++    const started=epoch;
+     const g = await ensureGraph();
+-    if (!g) return;
++    if (!g || started!==epoch || !window.DualSFX?.get()) return;
+ 
+     try { g.poly.set({ oscillator: { type: sig.wave } }); } catch(_){}
+     try { g.poly.releaseAll(Tone.now()); } catch(_){}
+@@ -8872,6 +8882,10 @@
+     setTimeout(boot, 200);
+   })();
+ 
++  window.addEventListener("dual:sfx-change",e=>{
++    epoch++;
++    if(graph){graph.output.gain.value=e.detail.enabled?1:0;if(!e.detail.enabled){try{graph.poly.releaseAll();}catch(_){}}}
++  });
+   window.KOBTransition = {
+     play, signatures: SIG,
+     preview(arch){ play(arch); }
+@@ -8909,6 +8923,45 @@
+ })();
+ 
+ 
++</script>
++<script data-engine="72b-media-sync.js">
++/* Δ7 Media Sync — canonical IFSW state, cooperative local Mônada only. */
++(function(){
++  'use strict';
++  if(window.KOBMediaSync || location.origin === 'null') return;
++  const expected = new URL('apps/universo/monada.html', document.baseURI);
++  if(expected.origin !== location.origin) return;
++  const kinds = ['tts','sfx'];
++  const api = kind => kind === 'tts' ? window.DualTTS : window.DualSFX;
++  const read = () => ({tts:api('tts')?.get(),sfx:api('sfx')?.get()});
++  function peer(f){
++    try {
++      if(!f.isConnected || f.hasAttribute('srcdoc') || f.contentWindow.location.origin !== expected.origin) return null;
++      const u = new URL(f.contentWindow.location.href);
++      return u.pathname === expected.pathname ? f.contentWindow : null;
++    } catch (_) { return null; }
++  }
++  function find(w){return Array.from(document.querySelectorAll('iframe.win-frame')).find(f => peer(f) === w);}
++  function sync(f){
++    const w=peer(f); if(!w)return;
++    try {w.KOBMediaPeer?.apply(read());} catch (_) {}
++  }
++  function syncAll(){document.querySelectorAll('iframe.win-frame').forEach(sync);}
++  window.KOBMediaSync = Object.freeze({
++    initial(w){return find(w) ? read() : null;},
++    ready(w){const f=find(w); if(f)sync(f); return !!f;},
++    request(w,kind,enabled){
++      if(!find(w) || !kinds.includes(kind) || typeof enabled !== 'boolean') return false;
++      const a=api(kind); if(!a)return false;
++      if(a.get()!==enabled)a.set(enabled,{silent:true}); else syncAll();
++      return true;
++    },
++    snapshot:read
++  });
++  for(const k of kinds)window.addEventListener('dual:'+k+'-change',syncAll);
++  document.addEventListener('load',e=>{if(e.target.matches?.('iframe.win-frame'))sync(e.target);},true);
++  syncAll();
++})();
+ </script>
+   <script data-engine="48-cobos.js" data-id="ifsw-48-cobos.js" data-source="modules/48-cobos.js">
+ 
+--- a/monolito/iFSw72-KardB-Soneto-Soft-Keys-Trusted-D7.html
++++ b/monolito/iFSw72-KardB-Soneto-Soft-Keys-Trusted-D7.html
+@@ -7782,6 +7782,7 @@
+     off: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><line x1="2" y1="2" x2="22" y2="22"></line></svg>'
+   };
+ 
++  let sfxEpoch=0;
+   const SND = { enabled: true, started: false, synths: {}, reverb: null, delay: null };
+   const KOBSonoro = window.KOBSonoro = window.KOBSonoro || {};
+ 
+@@ -7799,7 +7800,9 @@
+     if (typeof Tone === "undefined") return false;
+     try {
+       await Tone.start();
+-      const lim = new Tone.Limiter(-2).toDestination();
++      if(SND.started)return true;
++      SND.output = new Tone.Gain(SND.enabled ? 1 : 0).toDestination();
++      const lim = new Tone.Limiter(-2).connect(SND.output);
+       SND.reverb = new Tone.Reverb({ decay: 3.2, wet: 0.38 }).connect(lim);
+       SND.delay  = new Tone.FeedbackDelay("8n", 0.24).connect(SND.reverb);
+ 
+@@ -7819,7 +7822,8 @@
+ 
+   KOBSonoro.sfx = async function(desc, colorCtx) {
+     if (!SND.enabled) return false;
+-    if (!await ensureAudio()) return false;
++    const epoch=sfxEpoch;
++    if (!await ensureAudio() || !SND.enabled || epoch!==sfxEpoch) return false;
+     const body = document.body;
+     const d = String(desc || "").toLowerCase();
+     const now = Tone.now();
+@@ -7860,12 +7864,15 @@
+   };
+ 
+   function stopSFX() {
+-    try { Object.keys(SND.synths).forEach(k => SND.synths[k]?.releaseAll?.()); } catch (_) {}
++    try { Object.keys(SND.synths).forEach(k => (SND.synths[k]?.releaseAll ? SND.synths[k].releaseAll() : SND.synths[k]?.triggerRelease?.())); } catch (_) {}
+   };
+ 
+-  function applySFX(enabled) {
++  function applySFX(enabled, options={}) {
+     const isOn = Boolean(enabled);
++    const changed = SND.enabled !== isOn;
++    if(changed)sfxEpoch++;
+     SND.enabled = isOn;
++    if(SND.output) SND.output.gain.value=isOn?1:0;
+     ROOT.dataset.sfx = isOn ? "on" : "off";
+ 
+     if (SFX_DOT) {
+@@ -7877,7 +7884,7 @@
+     }
+ 
+     if (!isOn) stopSFX();
+-    else KOBSonoro.sfx("bubble");
++    else if(changed && !options.silent) KOBSonoro.sfx("bubble");
+ 
+     try { localStorage.setItem(SFX_STORAGE_KEY, String(isOn)); } catch (_) {}
+ 
+@@ -7893,7 +7900,7 @@
+   }
+ 
+   window.DualSFX = {
+-    set(enabled) { applySFX(enabled); },
++    set(enabled, options) { applySFX(enabled, options); },
+     toggle() { applySFX(ROOT.dataset.sfx !== "on"); },
+     get() { return ROOT.dataset.sfx === "on"; },
+     sfx: KOBSonoro.sfx
+@@ -7907,7 +7914,7 @@
+   }
+ 
+ 
+-applySFX(getInitialSFX());
++applySFX(getInitialSFX(),{silent:true});
+ })();
+ 
+ 
+@@ -8815,14 +8822,16 @@
+     INFODOSE: { root:57, notes:[0, 2, 5, 7, 9, 12, 9],    dur:0.11, gap:0.06, wave:'sine'     }
+   };
+ 
+-  let graph = null;
++  let graph = null, epoch=0;
+   async function ensureGraph(){
+     if (graph) return graph;
+     if(typeof window.KOBLoadTone === "function") await window.KOBLoadTone();
+     if (typeof Tone === 'undefined') return null;
+     try { await Tone.start(); } catch(_){}
++    if(graph)return graph;
+     try {
+-      const lim = new Tone.Limiter(-2).toDestination();
++      const output=new Tone.Gain(window.DualSFX?.get()?1:0).toDestination();
++      const lim = new Tone.Limiter(-2).connect(output);
+       const rev = new Tone.Reverb({ decay:2.8, wet:.45 }).connect(lim);
+       const delay = new Tone.FeedbackDelay('8n', .25).connect(rev);
+       const poly = new Tone.PolySynth(Tone.Synth, {
+@@ -8831,7 +8840,7 @@
+       }).connect(delay);
+       poly.volume.value = -8;
+       poly.maxPolyphony = 12;
+-      graph = { poly, rev };
++      graph = { poly, rev, output };
+       return graph;
+     } catch(e){ console.warn('[melody]', e); return null; }
+   }
+@@ -8839,8 +8848,9 @@
+   async function play(arch){
+     if(!window.DualSFX?.get())return; const a = String(arch || 'KOBLLUX').toUpperCase();
+     const sig = SIG[a] || SIG.KOBLLUX;
++    const started=epoch;
+     const g = await ensureGraph();
+-    if (!g) return;
++    if (!g || started!==epoch || !window.DualSFX?.get()) return;
+ 
+     try { g.poly.set({ oscillator: { type: sig.wave } }); } catch(_){}
+     try { g.poly.releaseAll(Tone.now()); } catch(_){}
+@@ -8872,6 +8882,10 @@
+     setTimeout(boot, 200);
+   })();
+ 
++  window.addEventListener("dual:sfx-change",e=>{
++    epoch++;
++    if(graph){graph.output.gain.value=e.detail.enabled?1:0;if(!e.detail.enabled){try{graph.poly.releaseAll();}catch(_){}}}
++  });
+   window.KOBTransition = {
+     play, signatures: SIG,
+     preview(arch){ play(arch); }
+@@ -8909,6 +8923,45 @@
+ })();
+ 
+ 
++</script>
++<script data-engine="72b-media-sync.js">
++/* Δ7 Media Sync — canonical IFSW state, cooperative local Mônada only. */
++(function(){
++  'use strict';
++  if(window.KOBMediaSync || location.origin === 'null') return;
++  const expected = new URL('apps/universo/monada.html', document.baseURI);
++  if(expected.origin !== location.origin) return;
++  const kinds = ['tts','sfx'];
++  const api = kind => kind === 'tts' ? window.DualTTS : window.DualSFX;
++  const read = () => ({tts:api('tts')?.get(),sfx:api('sfx')?.get()});
++  function peer(f){
++    try {
++      if(!f.isConnected || f.hasAttribute('srcdoc') || f.contentWindow.location.origin !== expected.origin) return null;
++      const u = new URL(f.contentWindow.location.href);
++      return u.pathname === expected.pathname ? f.contentWindow : null;
++    } catch (_) { return null; }
++  }
++  function find(w){return Array.from(document.querySelectorAll('iframe.win-frame')).find(f => peer(f) === w);}
++  function sync(f){
++    const w=peer(f); if(!w)return;
++    try {w.KOBMediaPeer?.apply(read());} catch (_) {}
++  }
++  function syncAll(){document.querySelectorAll('iframe.win-frame').forEach(sync);}
++  window.KOBMediaSync = Object.freeze({
++    initial(w){return find(w) ? read() : null;},
++    ready(w){const f=find(w); if(f)sync(f); return !!f;},
++    request(w,kind,enabled){
++      if(!find(w) || !kinds.includes(kind) || typeof enabled !== 'boolean') return false;
++      const a=api(kind); if(!a)return false;
++      if(a.get()!==enabled)a.set(enabled,{silent:true}); else syncAll();
++      return true;
++    },
++    snapshot:read
++  });
++  for(const k of kinds)window.addEventListener('dual:'+k+'-change',syncAll);
++  document.addEventListener('load',e=>{if(e.target.matches?.('iframe.win-frame'))sync(e.target);},true);
++  syncAll();
++})();
+ </script>
+   <script data-engine="48-cobos.js" data-id="ifsw-48-cobos.js" data-source="modules/48-cobos.js">
+ 
+--- a/monolito/iFSw72-KardB-Soneto-Soft-Keys.html
++++ b/monolito/iFSw72-KardB-Soneto-Soft-Keys.html
+@@ -7782,6 +7782,7 @@
+     off: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><line x1="2" y1="2" x2="22" y2="22"></line></svg>'
+   };
+ 
++  let sfxEpoch=0;
+   const SND = { enabled: true, started: false, synths: {}, reverb: null, delay: null };
+   const KOBSonoro = window.KOBSonoro = window.KOBSonoro || {};
+ 
+@@ -7799,7 +7800,9 @@
+     if (typeof Tone === "undefined") return false;
+     try {
+       await Tone.start();
+-      const lim = new Tone.Limiter(-2).toDestination();
++      if(SND.started)return true;
++      SND.output = new Tone.Gain(SND.enabled ? 1 : 0).toDestination();
++      const lim = new Tone.Limiter(-2).connect(SND.output);
+       SND.reverb = new Tone.Reverb({ decay: 3.2, wet: 0.38 }).connect(lim);
+       SND.delay  = new Tone.FeedbackDelay("8n", 0.24).connect(SND.reverb);
+ 
+@@ -7819,7 +7822,8 @@
+ 
+   KOBSonoro.sfx = async function(desc, colorCtx) {
+     if (!SND.enabled) return false;
+-    if (!await ensureAudio()) return false;
++    const epoch=sfxEpoch;
++    if (!await ensureAudio() || !SND.enabled || epoch!==sfxEpoch) return false;
+     const body = document.body;
+     const d = String(desc || "").toLowerCase();
+     const now = Tone.now();
+@@ -7860,12 +7864,15 @@
+   };
+ 
+   function stopSFX() {
+-    try { Object.keys(SND.synths).forEach(k => SND.synths[k]?.releaseAll?.()); } catch (_) {}
++    try { Object.keys(SND.synths).forEach(k => (SND.synths[k]?.releaseAll ? SND.synths[k].releaseAll() : SND.synths[k]?.triggerRelease?.())); } catch (_) {}
+   };
+ 
+-  function applySFX(enabled) {
++  function applySFX(enabled, options={}) {
+     const isOn = Boolean(enabled);
++    const changed = SND.enabled !== isOn;
++    if(changed)sfxEpoch++;
+     SND.enabled = isOn;
++    if(SND.output) SND.output.gain.value=isOn?1:0;
+     ROOT.dataset.sfx = isOn ? "on" : "off";
+ 
+     if (SFX_DOT) {
+@@ -7877,7 +7884,7 @@
+     }
+ 
+     if (!isOn) stopSFX();
+-    else KOBSonoro.sfx("bubble");
++    else if(changed && !options.silent) KOBSonoro.sfx("bubble");
+ 
+     try { localStorage.setItem(SFX_STORAGE_KEY, String(isOn)); } catch (_) {}
+ 
+@@ -7893,7 +7900,7 @@
+   }
+ 
+   window.DualSFX = {
+-    set(enabled) { applySFX(enabled); },
++    set(enabled, options) { applySFX(enabled, options); },
+     toggle() { applySFX(ROOT.dataset.sfx !== "on"); },
+     get() { return ROOT.dataset.sfx === "on"; },
+     sfx: KOBSonoro.sfx
+@@ -7907,7 +7914,7 @@
+   }
+ 
+ 
+-applySFX(getInitialSFX());
++applySFX(getInitialSFX(),{silent:true});
+ })();
+ 
+ 
+@@ -8815,14 +8822,16 @@
+     INFODOSE: { root:57, notes:[0, 2, 5, 7, 9, 12, 9],    dur:0.11, gap:0.06, wave:'sine'     }
+   };
+ 
+-  let graph = null;
++  let graph = null, epoch=0;
+   async function ensureGraph(){
+     if (graph) return graph;
+     if(typeof window.KOBLoadTone === "function") await window.KOBLoadTone();
+     if (typeof Tone === 'undefined') return null;
+     try { await Tone.start(); } catch(_){}
++    if(graph)return graph;
+     try {
+-      const lim = new Tone.Limiter(-2).toDestination();
++      const output=new Tone.Gain(window.DualSFX?.get()?1:0).toDestination();
++      const lim = new Tone.Limiter(-2).connect(output);
+       const rev = new Tone.Reverb({ decay:2.8, wet:.45 }).connect(lim);
+       const delay = new Tone.FeedbackDelay('8n', .25).connect(rev);
+       const poly = new Tone.PolySynth(Tone.Synth, {
+@@ -8831,7 +8840,7 @@
+       }).connect(delay);
+       poly.volume.value = -8;
+       poly.maxPolyphony = 12;
+-      graph = { poly, rev };
++      graph = { poly, rev, output };
+       return graph;
+     } catch(e){ console.warn('[melody]', e); return null; }
+   }
+@@ -8839,8 +8848,9 @@
+   async function play(arch){
+     if(!window.DualSFX?.get())return; const a = String(arch || 'KOBLLUX').toUpperCase();
+     const sig = SIG[a] || SIG.KOBLLUX;
++    const started=epoch;
+     const g = await ensureGraph();
+-    if (!g) return;
++    if (!g || started!==epoch || !window.DualSFX?.get()) return;
+ 
+     try { g.poly.set({ oscillator: { type: sig.wave } }); } catch(_){}
+     try { g.poly.releaseAll(Tone.now()); } catch(_){}
+@@ -8872,6 +8882,10 @@
+     setTimeout(boot, 200);
+   })();
+ 
++  window.addEventListener("dual:sfx-change",e=>{
++    epoch++;
++    if(graph){graph.output.gain.value=e.detail.enabled?1:0;if(!e.detail.enabled){try{graph.poly.releaseAll();}catch(_){}}}
++  });
+   window.KOBTransition = {
+     play, signatures: SIG,
+     preview(arch){ play(arch); }
+@@ -8909,6 +8923,45 @@
+ })();
+ 
+ 
++</script>
++<script data-engine="72b-media-sync.js">
++/* Δ7 Media Sync — canonical IFSW state, cooperative local Mônada only. */
++(function(){
++  'use strict';
++  if(window.KOBMediaSync || location.origin === 'null') return;
++  const expected = new URL('apps/universo/monada.html', document.baseURI);
++  if(expected.origin !== location.origin) return;
++  const kinds = ['tts','sfx'];
++  const api = kind => kind === 'tts' ? window.DualTTS : window.DualSFX;
++  const read = () => ({tts:api('tts')?.get(),sfx:api('sfx')?.get()});
++  function peer(f){
++    try {
++      if(!f.isConnected || f.hasAttribute('srcdoc') || f.contentWindow.location.origin !== expected.origin) return null;
++      const u = new URL(f.contentWindow.location.href);
++      return u.pathname === expected.pathname ? f.contentWindow : null;
++    } catch (_) { return null; }
++  }
++  function find(w){return Array.from(document.querySelectorAll('iframe.win-frame')).find(f => peer(f) === w);}
++  function sync(f){
++    const w=peer(f); if(!w)return;
++    try {w.KOBMediaPeer?.apply(read());} catch (_) {}
++  }
++  function syncAll(){document.querySelectorAll('iframe.win-frame').forEach(sync);}
++  window.KOBMediaSync = Object.freeze({
++    initial(w){return find(w) ? read() : null;},
++    ready(w){const f=find(w); if(f)sync(f); return !!f;},
++    request(w,kind,enabled){
++      if(!find(w) || !kinds.includes(kind) || typeof enabled !== 'boolean') return false;
++      const a=api(kind); if(!a)return false;
++      if(a.get()!==enabled)a.set(enabled,{silent:true}); else syncAll();
++      return true;
++    },
++    snapshot:read
++  });
++  for(const k of kinds)window.addEventListener('dual:'+k+'-change',syncAll);
++  document.addEventListener('load',e=>{if(e.target.matches?.('iframe.win-frame'))sync(e.target);},true);
++  syncAll();
++})();
+ </script>
+   <script data-engine="48-cobos.js" data-id="ifsw-48-cobos.js" data-source="modules/48-cobos.js">
+ 
