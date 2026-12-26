@@ -6,6 +6,7 @@
 (() => {
   const targetText = ':is(#nsCopy,#nebulaDeckBody) :is(p,h1,h2,h3,h4,h5,h6,li,blockquote,.callout,.tb-pair), #nsCopy:not(.ns-book)';
   const ignore = 'a,button,input,select,textarea,pre,code,[role="button"],[contenteditable]';
+  let lastBlock=null,lastTap=0,timer=0;
   function route(event) {
     if (!event.isTrusted || event.defaultPrevented || !event.target?.closest) return;
     if (!document.getElementById('nebulaSliceDialog')?.open && !event.target.closest('#nebulaDeckBody')) return;
@@ -15,7 +16,16 @@
     if (!block || !window.NebulaSpeakPassage) return;
     event.preventDefault();
     event.stopImmediatePropagation();
-    window.NebulaSpeakPassage(block);
+    if(lastBlock===block&&Date.now()-lastTap<2500){
+      clearTimeout(timer);lastBlock=null;block.removeAttribute('data-np-selected');
+      const text=window.NebulaMonadaIOR?.originalText(block)||block.textContent;
+      const host=block.closest('.ns-monada-block')||block.parentElement;
+      window.dispatchEvent(new CustomEvent('metalux:pulse',{cancelable:true,detail:{title:'Reader',text,row:host}}));
+    }else{
+      clearTimeout(timer);lastBlock?.removeAttribute('data-np-selected');lastBlock=block;lastTap=Date.now();
+      block.setAttribute('data-np-selected','');timer=setTimeout(()=>{block.removeAttribute('data-np-selected');if(lastBlock===block)lastBlock=null},2500);
+      window.NebulaSpeakPassage(block);
+    }
   }
   window.addEventListener('click', route, true);
   window.addEventListener('keydown', route, true);
@@ -87,14 +97,12 @@
     root.dataset.theme = theme;
   });
   function paintDot() {
-    const dot = document.getElementById('nsThemeDot');
-    if (!dot) return;
     const mode = normalize(root.dataset.theme) || 'night';
-    const entry = themeMeta[mode];
-    dot.dataset.dotMode = mode;
-    dot.innerHTML = entry.svg;
-    dot.title = 'Tema: ' + entry.label + ' (toque para alternar)';
-    dot.setAttribute('aria-label', dot.title);
+    const entry=themeMeta[mode];
+    for(const dot of document.querySelectorAll('#nsThemeDot,#npThemeDot')){
+      dot.dataset.dotMode=mode;dot.innerHTML=entry.svg;
+      dot.title='Tema: '+entry.label+' (toque para alternar)';dot.setAttribute('aria-label',dot.title);
+    }
   }
   function setReaderTheme(mode) {
     const local = normalize(mode);
@@ -115,7 +123,7 @@
   }
   addEventListener('DOMContentLoaded', () => {
     paintDot();
-    document.getElementById('nsThemeDot')?.addEventListener('click', () => {
+    for(const dot of document.querySelectorAll('#nsThemeDot,#npThemeDot'))dot.addEventListener('click', () => {
       const index = modes.indexOf(normalize(root.dataset.theme));
       setReaderTheme(modes[(index + 1) % modes.length]);
     });
@@ -10956,6 +10964,7 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
       <div style="height:39px; width:39px;" class="orb" aria-hidden="true"></div>
       <div class="brand">Nebula Pro</div>
       <button id="listenBtn" class="listen">Listen</button>
+      <button type="button" id="npThemeDot" aria-label="Alternar tema" title="Alternar tema" data-tts-ignore></button>
     </div>
     <button type="button" id="fGrip" data-np-header-grip data-tts-ignore
       aria-controls="npMainHeader" aria-expanded="true"
@@ -11083,6 +11092,7 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
         <button type="button" class="track ns-player-text" id="openPlayerSlice" title="Abrir visualizador" aria-label="Abrir visualizador" aria-haspopup="dialog" aria-controls="nebulaSliceDialog"><span id="nowPlaying" class="now">Nada tocando</span><span id="ovSnippet" class="muted">—</span></button>
 
       <div class="chipi nq-actions" role="group" aria-label="Ações rápidas do player">
+        <button type="button" id="npPlayerFold" title="Recolher player" aria-label="Recolher player" aria-expanded="true" data-tts-ignore>⌄</button>
         <button type="button" id="bmBtn" title="Marcar este trecho" aria-label="Marcar este trecho" ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.7 5.6 6.3.9-4.5 4.4 1 6.1-5.5-2.9-5.5 2.9 1-6.1-4.5-4.4 6.3-.9z"/></svg></button>
         <button type="button" id="playerPasteBtn" title="Colar texto" aria-label="Colar texto" aria-controls="quickPastePanel" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="3" width="8" height="5" rx="2"/><path d="M8 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M8 14h8"/></svg></button>
         <span class="nq-sr" id="nqPlayerStatus" role="status"></span>
@@ -11208,8 +11218,8 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
       </div>
 </div>
    <!-- Playback Settings -->
-    <section class="card">
-      <div class="row"><h2>Playback</h2><span class="pill" id="voiceCount">—</span></div>
+    <details class="card" id="npPlaybackSettings">
+      <summary class="row"><h2>Playback</h2><span class="pill" id="voiceCount">—</span><span aria-hidden="true">⌄</span></summary>
       <div class="settings chip">
         <div class="field">
           <label class="muted">Voice</label>
@@ -11241,7 +11251,7 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
         </div>
         <div id="archStatus" class="muted">Nenhum arquétipo salvo.</div>
       </div>
-    </section>
+    </details>
 
   </section>
   </div>
@@ -11689,6 +11699,7 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
             <button class="icon-btn ghost" data-view="${it.id}" title="Ver"><svg viewBox="0 0 24 24"><path d="M12 5c-7 0-10 7-10 7s3 7 10 7 10-7 10-7-3-7-10-7zm0 12a5 5 0 110-10 5 5 0 010 10z"/></svg></button>
                         <button type="button" class="icon-btn ghost" data-action="nebula-copy" title="Copiar texto" aria-label="Copiar texto"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button>
             <button type="button" class="icon-btn ghost" data-action="nebula-download" title="Baixar original" aria-label="Baixar original"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/></svg></button>
+            <button type="button" class="icon-btn ghost" data-action="nebula-soneto" title="Soneto do documento" aria-label="Soneto do documento">♪</button>
             <button class="icon-btn danger" data-del="${it.id}" title="Apagar"><svg viewBox="0 0 24 24"><path d="M6 7h12v2H6zm2 3h8l-1 9H9zM9 4h6l1 2H8z"/></svg></button>
           </div>
         </div>
@@ -11721,6 +11732,16 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
   async function handleLibraryAction(event) {
     const button = event.target.closest('button[data-action^="nebula-"]');
     if (!button || !itemsWrap.contains(button)) return;
+    if (button.dataset.action === 'nebula-soneto') {
+      event.stopPropagation();
+      try {
+        const id=button.closest('.item').dataset.id;
+        if(current.id!==id){const record=await dbGet(id);if(!record)return;await loadCurrentFromRecord(record,{parseText:true});}
+        await toggleTextSoneto();
+      } catch(error) {document.getElementById('nqPlayerStatus').textContent=error.message || 'Soneto indisponível';}
+      return;
+    }
+
     event.stopPropagation();
     const status = document.getElementById('nqPlayerStatus');
     const file = dbGet(button.closest('.item').dataset.id).then(record => {
@@ -11781,6 +11802,21 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
     }
   }
   itemsWrap.addEventListener('click', handleLibraryAction);
+  let npSelectedRow=null,npSelectedAt=0;
+  itemsWrap.addEventListener('click', async event => {
+    if(event.target.closest('button,a,input,select,textarea') || getSelection()?.toString().trim())return;
+    const row=event.target.closest('.item[data-id]');if(!row)return;
+    const id=row.dataset.id,again=npSelectedRow===id&&Date.now()-npSelectedAt<2500;
+    itemsWrap.querySelectorAll('[data-np-selected]').forEach(e=>e.removeAttribute('data-np-selected'));
+    if(again){
+      npSelectedRow=null;npSelectedAt=0;
+      const rec=await dbGet(id);if(!rec)return;
+      const text=await getLibraryCopy(rec);
+      const pulse=new CustomEvent('metalux:pulse',{cancelable:true,detail:{id,title:rec.name,text,row}});
+      if(window.dispatchEvent(pulse))await viewFromLibrary(id);
+    }else{npSelectedRow=id;npSelectedAt=Date.now();row.setAttribute('data-np-selected','');setTimeout(()=>{row.removeAttribute('data-np-selected');},2500);await startFromLibrary(id,true);}
+  });
+
   // Livro · o cofre do iFSw é somente leitura nesta interface.
   const vaultPanel = document.getElementById('nebulaVaultPanel');
   const vaultToggle = document.getElementById('nebulaVaultToggle');
@@ -11949,7 +11985,22 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
         link.remove();
         setTimeout(() => URL.revokeObjectURL(url), 30000);
       });
-      actions.append(read, copy, download);
+
+      const loadVault = async () => {
+        const text=doc.text, paragraphs=window.NebulaVisualSlice.paragraphs(text);
+        const id=(doc.source==='tl'?'tl-library:':'ifsw-vault:')+(doc.id||doc.name+'|'+(doc.createdAt||''));
+        if(current.id!==id)await loadCurrentFromRecord({id,name:doc.name,type:'md',blob:new Blob([text],{type:'text/plain'}),_paras:JSON.stringify(paragraphs.length?paragraphs:[{text,page:1}])},{parseText:true});
+      };
+      const score=vaultButton('♪',async()=>{try{await loadVault();await toggleTextSoneto();}catch(error){vaultStatus.textContent=error.message||'Soneto indisponível';}});
+      score.title='Soneto do documento';score.setAttribute('aria-label',score.title);
+      let selectedAt=0;
+      row.addEventListener('click',async e=>{
+        if(e.target.closest('button,a,input,select,textarea,iframe')||getSelection()?.toString().trim())return;
+        if(Date.now()-selectedAt<2500){selectedAt=0;row.removeAttribute('data-np-selected');const pulse=new CustomEvent('metalux:pulse',{cancelable:true,detail:{title:doc.name,text:doc.text,row}});if(window.dispatchEvent(pulse))await openVaultDocument(doc);}
+        else{selectedAt=Date.now();row.setAttribute('data-np-selected','');setTimeout(()=>row.removeAttribute('data-np-selected'),2500);await loadVault();startSpeaking();}
+      });
+      actions.append(read, score, copy, download);
+
       row.append(actions);
       vaultList.append(row);
     }
@@ -12810,7 +12861,7 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
         speakPassage(preview, speechPreview);
         sarauQuick = selectedPassage === preview ? preview : null;
         sarauStatus.textContent = sarauQuick ? 'Ouvindo prévia: ' + entry.title
-          : preview.dataset.nsSpeaking ? '' : 'Toque em Ouvir rápido para iniciar a prévia.';
+          : '';
       });
       const observer = new MutationObserver(() => {
         const playing = preview.dataset.nsSpeaking === 'true';
@@ -12849,6 +12900,28 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
       } else {
         actions.append(read, full);
       }
+      function readSarauKard(block){
+        if(utter && selectedPassage!==block){
+          if(sarauQuick&&selectedPassage===sarauQuick)closeSpeechRun();
+          else {sarauStatus.textContent='';return;}
+        }
+        const text=window.NebulaMonadaIOR.originalText(block).trim();
+        if(!text)return;
+        speakPassage(block,text);
+        sarauQuick=selectedPassage===block?block:null;
+        sarauStatus.textContent='';
+      }
+      for(const block of preview.querySelectorAll('.ns-monada-block'))block.tabIndex=0;
+      const activateSarau=event=>{
+        if(event.target.closest('button,a,input,select,textarea,pre,code,iframe')||document.getSelection()?.toString().trim())return;
+        event.stopPropagation();
+        const block=event.target.closest('.ns-monada-block');
+        if(block&&preview.contains(block))readSarauKard(block);else quick.click();
+      };
+      card.addEventListener('click',activateSarau);
+      card.addEventListener('keydown',e=>{
+        if((e.target===preview||e.target.matches('.ns-monada-block'))&&['Enter',' '].includes(e.key)){e.preventDefault();activateSarau(e)}
+      });
       card.append(layer,title,preview,actions);
       sarauTrack.append(card);
     }
@@ -14190,9 +14263,16 @@ body:has(#nebulaSliceDialog[open]) .wrap > [data-ns-score-player] { display: non
     handle.innerHTML = '<span>LIBRARY</span>';
     card.prepend(handle);
   }
-
+  // Preserve the original children/IDs and dock routes. The handle is a sibling of the scroller.
+  let content=card.querySelector(':scope > .np-lib-scroll');
+  if(!content){
+    content=document.createElement('div');content.className='np-lib-scroll';
+    for(const node of [...card.children])if(node!==handle)content.append(node);
+    card.append(content);
+  }
   function setOpen(open) {
     card.classList.toggle('is-open', open);
+    content.inert=!open;
     handle.setAttribute('aria-expanded', String(open));
     localStorage.setItem(KEY, open ? '1' : '0');
   }
@@ -19385,34 +19465,723 @@ body:has(#nebulaSliceDialog[open]) #nebulaDeck { visibility: hidden; }
   color: var(--kob-voice-primary, var(--ns-accent)) !important;
   background: transparent !important;
 }
-/* Δ7 · 78NP — só pintura da alça; preserva stroke dinâmico da pílula. */
 #root #fGrip::before,
 #nebulaSliceDialog #fNav::before {
-  background:var(--ink,currentColor);
-  transform:scaleX(.35) scaleY(1.25);
-  transform-origin:center;
-  opacity:var(--d7-grip-idle-alpha,.04);
-  filter:grayscale(1);
-  pointer-events:none;
-  transition:opacity 9s linear;
+  background: var(--kob-voice-primary, currentColor);
+  transform: scale(.58);
+  opacity: .25;
+  filter: grayscale(1);
+  transition: transform .2s ease, opacity .2s ease, filter .2s ease;
 }
 #root #fGrip:is(:active,:focus-visible)::before,
 #nebulaSliceDialog #fNav:is(:active,:focus-visible)::before {
-  transform:scale(1);
-  opacity:.85;
-  transition:none;
+  transform: scale(1);
+  opacity: .65;
+  filter: grayscale(0);
 }
 @media (hover:hover) and (pointer:fine) {
   #root #fGrip:hover::before,
   #nebulaSliceDialog #fNav:hover::before {
-    transform:scale(1);
-    opacity:.85;
-    transition:none;
+    transform: scale(1);
+    opacity: .65;
+    filter: grayscale(0);
   }
 }
 @media (prefers-reduced-motion:reduce) {
-  #root #fGrip::before,#nebulaSliceDialog #fNav::before { transition:none; }
+  #root #fGrip::before, #nebulaSliceDialog #fNav::before { transition:none; }
 }
 </style>
-</body></html>
+<style id="np-library-handle-contents-d7">
+/* 78NP · Library somente. Mantém hitbox, clique, estado e motores originais. */
+#libCard .lib-drawer-handle {
+  -webkit-tap-highlight-color: transparent;
+  color: var(--ns-ink, currentColor);
+  background: transparent;
+  box-shadow: none;
+}
+#libCard .lib-drawer-handle::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border-radius: 12px;
+  background: color-mix(in srgb, currentColor 13%, transparent);
+  pointer-events: none;
+  filter: grayscale(1);
+  opacity: .36;
+  transition: opacity 9s linear;
+}
+#libCard .lib-drawer-handle span { position: relative; opacity: .72; }
+#libCard .lib-drawer-handle:is(:active,:focus-visible)::before,
+#libCard.is-open .lib-drawer-handle::before { opacity: 1; transition: none; }
+#libCard .lib-drawer-handle:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
+@media (hover:hover) and (pointer:fine) {
+  #libCard .lib-drawer-handle:hover::before { opacity: 1; transition: none; }
+}
+@media (prefers-reduced-motion:reduce) {
+  #libCard .lib-drawer-handle::before { transition: none; }
+}
+#libCard :is(#nebulaVaultPanel,#nebulaVaultList,#items,.nv-doc-card,.nv-beauty-preview) { min-inline-size: 0; }
+#libCard #nebulaVaultList .nv-beauty-preview { overflow-wrap: anywhere; }
+#libCard #nebulaVaultList .nv-beauty-preview :is(.table-scroll,pre) { max-inline-size: 100%; overflow-x: auto; }
+#libCard #nebulaVaultList .nv-beauty-preview img { max-inline-size: 100%; height: auto; }
+</style>
+<style id="np-library-refine-d7">/* Library refino; nenhum motor novo. */ 
+#libCard{border:0!important;--lib-handle-w:30px!important}
+#npPlaybackSettings>summary{cursor:pointer;list-style:none}#npPlaybackSettings>summary::-webkit-details-marker{display:none}#npPlaybackSettings[open]>summary>span:last-child{transform:rotate(180deg)}
+#libCard .lib-drawer-handle{background:none!important;border:0!important;box-shadow:none!important}
+#libCard .lib-drawer-handle::before{inset:8px 10px;border-radius:999px;background:currentColor;opacity:.12}
+#libCard .lib-drawer-handle span{font-size:9px}
+#libCard .item{min-inline-size:0}
+#libCard .item[data-np-selected]{outline:1px solid var(--kob-voice-primary,#81d8d0)}
+html:is([data-theme=day],[data-theme=light]) #libCard :is(.name,.size,.item-snippet,.page-badge,.lib-dock-btn,.item,.nv-doc-card,.nv-beauty-preview,#usageVal,#countInfo){color:#25374b!important}
+body:is([data-mode=day],[data-mode=light]) #libCard :is(.name,.size,.item-snippet,.page-badge,.lib-dock-btn,.item,.nv-doc-card,.nv-beauty-preview,#usageVal,#countInfo){color:#25374b!important}
+#npPlayerFold{display:block;width:40px;min-height:28px;border:0;background:transparent;color:var(--ns-ink,currentColor);margin:auto;font:700 16px system-ui}
+#playerDock.np-folded .player-wrap>:not(.player-top){display:none!important}
+#playerDock.np-folded .player-wrap{padding:0!important;border:0!important;background:transparent!important;box-shadow:none!important}
+#nebulaSliceDialog .ns-head button{border-radius:999px;min-width:32px;min-height:32px;padding:4px}
+</style><script id="np-player-fold-d7">(()=>{const dock=document.getElementById('playerDock'),btn=document.getElementById('npPlayerFold');if(!dock||!btn)return;function apply(fold){dock.classList.toggle('np-folded',fold);btn.setAttribute('aria-expanded',String(!fold));btn.textContent=fold?'⌃':'⌄';btn.title=fold?'Abrir playback':'Recolher playback';}btn.onclick=()=>apply(!dock.classList.contains('np-folded'));})();</script><script id="np-local-pulse-api">/* MetaLux local fetch Δ7 — DOMRII V4 + Text Book/microfractal origin:
+   MetaLux-Pulso-Vivo-Monada-Conversa-ZB-D7.html (local memory, lexical weaving).
+   This module never invokes native fetch or sends private document contents remotely. */
+(function(){
+'use strict';
+if(window.MetaLuxLocal)return;
+const get=k=>{try{return localStorage.getItem(k)}catch{return null}};
+let state={used:[],query:"",anchors:[]};
+const norm=s=>String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+const sourceList=()=>DomriiMemory.registry;
+const DomriiMemory=(()=>{
+  const CONFIG={maxDocuments:1500,maxDocumentChars:18000,maxSnippetChars:430,maxContextCards:12};
+  const state={registry:[],identity:'Dual'};
+  let unavailable=0, serial=null;
+  // These helpers and score are from DOMRII V4.
+  const escapeRegExp = v => String(v).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+function looksSensitive(key, value){
+  return /apikey|api_key|token|password|passwd|secret|authorization|bearer/i.test(String(key||"")+" "+String(value||""));
+}
+
+function tokenize(v){
+  return [...new Set(String(v||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"")
+    .match(/[a-z0-9à-ÿ]{3,}/gi)||[])];
+}
+function meaningfulTokens(v){
+  const stop = new Set(["para","como","esse","essa","isso","esta","este","uma","umas","uns","dos","das","que","com","sem","por","sobre","entre","mais","menos","onde","quando","qual","quem","porque","aqui","agora","muito","muita","meu","minha","seu","sua","oi","dual"]);
+  return tokenize(v).filter(t=>!stop.has(t));
+}
+function splitSentences(t){
+  return String(t||"").replace(/\r/g,"").split(/(?<=[.!?])\s+|\n{2,}/).map(s=>s.trim()).filter(s=>s.length>=25);
+}
+function correlate(input){
+  const inputTokens = meaningfulTokens(input);
+  if (!inputTokens.length) return [];
+  const now = Date.now();
+  return state.registry.map(doc=>{
+    const srcText = doc.title+" "+doc.text+" "+doc.tags.join(" ");
+    const tokenSet = doc.tokens ||= new Set(meaningfulTokens(srcText));
+    let overlap = 0;
+    inputTokens.forEach(t=>{ if (tokenSet.has(t)) overlap++; });
+    const titleTokens = meaningfulTokens(doc.title);
+    let titleHit = 0;
+    inputTokens.forEach(t=>{ if (titleTokens.includes(t)) titleHit++; });
+    const identityHit = new RegExp(escapeRegExp(state.identity),"i").test(srcText) ? 1 : 0;
+    const dualHit = /\bdual\b/i.test(srcText) ? 1 : 0;
+    const recency = Math.max(0, 1 - ((now - Number(doc.updatedAt||now)) / (1000*60*60*24*30)));
+    const score = overlap*3 + titleHit*5 + identityHit*4 + dualHit*1.5 + recency*1.5;
+    return {doc, score, overlap, identityHit, dualHit};
+  }).filter(r=>r.score>0).sort((a,b)=>b.score-a.score).slice(0, CONFIG.maxContextCards);
+}
+function makeSnippet(doc, input){
+  const sentences = splitSentences(doc.text);
+  const tokens = meaningfulTokens(input);
+  let best = sentences[0] || doc.text.slice(0, CONFIG.maxSnippetChars);
+  let bestScore = -1;
+  sentences.forEach(s=>{
+    const sTokens = new Set(meaningfulTokens(s));
+    let score = 0;
+    tokens.forEach(t=>{ if (sTokens.has(t)) score++; });
+    if (score > bestScore){ bestScore = score; best = s; }
+  });
+  return best.slice(0, CONFIG.maxSnippetChars);
+}
+
+  function database(name,store){
+    return new Promise((resolve,reject)=>{
+      if(!window.indexedDB)return resolve([]);
+      const req=indexedDB.open(name);let absent=false,closed=false;
+      const timer=setTimeout(()=>{closed=true;reject(Error(name+' indisponível'))},4000);
+      const finish=(fn,v)=>{clearTimeout(timer);closed=true;fn(v)};
+      req.onupgradeneeded=()=>{absent=true;req.transaction.abort()};
+      req.onerror=()=>finish(absent?resolve:reject,absent?[]:req.error);
+      req.onblocked=()=>finish(reject,Error(name+' bloqueado'));
+      req.onsuccess=()=>{
+        const db=req.result;
+        if(closed){db.close();return}
+        if(!db.objectStoreNames.contains(store)){db.close();finish(resolve,[]);return}
+        try{
+          const rows=[],tx=db.transaction(store,'readonly');
+          const cur=tx.objectStore(store).openCursor();
+          cur.onsuccess=()=>{const item=cur.result;if(item&&rows.length<CONFIG.maxDocuments){rows.push(item.value);item.continue()}};
+          tx.oncomplete=()=>{db.close();finish(resolve,rows)};
+          tx.onerror=tx.onabort=()=>{db.close();finish(reject,tx.error)};
+        }catch(e){db.close();finish(reject,e)}
+      };
+    });
+  }
+  async function scan(extra=[],identity='Dual',shared=true){
+    if(serial){await serial;return scan(extra,identity,shared)}
+    serial=(async()=>{
+      const registry=[],seen=new Set(),objects=new WeakSet();let missed=0;
+      function add(d,origin){
+        if(!d||registry.length>=CONFIG.maxDocuments)return;
+        if(typeof d==='string')d={text:d};
+        if(typeof d!=='object'||objects.has(d))return;
+        objects.add(d);
+        if(Array.isArray(d)){for(const item of d)add(item,origin);return}
+        const raw=[d.md,d.text,d.content,d.original,d.body,d.markdown,d.html,d.originalText,Array.isArray(d.blocks)?d.blocks.join('\n'):null].find(v=>typeof v==='string'&&v.trim());
+        if(raw&&!seen.has(raw)&&!/(?:verifica[cç][aã]o|\botp\b).{0,32}\d{4,8}/i.test(raw)){
+          seen.add(raw);
+          const app=/^\s*<(?:!doctype html|html|head|body|script|style|form|button)\b/i.test(raw)||/\.html?$/i.test(d.name||d.title||'');
+          let text=raw;
+          if(app){
+            const t=document.createElement('template');t.innerHTML=raw;
+            t.content.querySelectorAll('style,script,noscript,svg,template,iframe,object,embed,input').forEach(n=>n.remove());
+            t.content.querySelectorAll('br,div,p,h1,h2,li').forEach(n=>n.after('\n'));
+            text=t.content.textContent.trim();
+          }
+          // Keep protected Markdown intact at the document cap. Skip overlong documents rather than cutting fences/tables.
+          if(text.length>CONFIG.maxDocumentChars){const safeParts=fragments3697(text);let size=0;const accepted=[];for(const x of safeParts){if(size+x.length>CONFIG.maxDocumentChars)break;accepted.push(x);size+=x.length+2}text=accepted.join("\n\n");}
+          if(text.trim()&&!looksSensitive(d.name||d.title||'',text)){
+            const title=String(d.title||d.name||text.split('\n')[0].slice(0,75)||origin).slice(0,200);
+            const counts=new Map();
+            for(const w of meaningfulTokens(title))counts.set(w,5);
+            for(const s of text.split(/[.!?\n]+/))for(const w of meaningfulTokens(s))if(w.length>3)counts.set(w,(counts.get(w)||0)+1);
+            const tags=[...counts].sort((a,b)=>b[1]-a[1]).slice(0,7).map(x=>x[0]);
+            registry.push({title,text,app,raw:app?raw:null,tags,origin,updatedAt:Number(d.updatedAt||d.savedAt||d.createdAt)||Date.parse(d.updatedAt||d.createdAt||d.at)||0});
+          }
+        }
+        for(const key of ['crystals','documents','files','items','library','notes','pills','doses','records','entries','sources','docs','data']){
+          if(d[key]&&typeof d[key]==='object')add(d[key],origin);
+        }
+      }
+      add(extra,'Treinamento · sessão');
+      if(shared){
+        // Same DOMRII document families, with explicit document-shaped keys.
+        try{
+          for(const key of Object.keys(localStorage)){
+            if(!/^(?:di_cortex_v29|di_cristalizados|tl_library_v1|nebula\.docs\.v1|sumbus_html_v1|di_doc_pills_v1|dom_r_infodose_v\d+|domrii-local-memory-d7:documents|domrii_weave_d7:.*|(?:nebula|ifsw|tl|di|sumbus|domrii|kobllux|sarau|fofoteca|vault)[_.:-].*(?:library|pill|vault|gallery|galer|notes?|documents?|docs|sarau|fofoteca)|(?:sarau|fofoteca|d7_apps)(?:[_.:-].*)?)$/i.test(key))continue;
+            if(/api.?key|token|auth|session|profile|config|password|secret|prefs|status|avatar|progress/i.test(key))continue;
+            const raw=get(key);if(!raw)continue;
+            let data;try{data=JSON.parse(raw)}catch{if(raw.length>60)data=raw}
+            if(data)add(data,key);
+          }
+        }catch{missed++}
+        try{if(parent!==window&&parent.location.origin===location.origin)add(parent.NebulaPills?.docs,'Pílulas · host')}catch{}
+        for(const [db,store] of [['IFSWDelta7Vault','documents'],['NebulaStorage','files'],['nebula-db','pdfs']]){
+          try{
+            for(const d of await database(db,store)){
+              if(!d||typeof d!=='object')continue;
+              try{
+                if(d._paras){const paras=typeof d._paras==='string'?JSON.parse(d._paras):d._paras;if(Array.isArray(paras))d.text=paras.map(x=>x.text||'').join('\n')}
+                if(d.blob&&!d.text){
+                  if(/\.pdf$/i.test(d.name)||d.type==='pdf'||d.blob.type==='application/pdf'){missed++;continue}
+                  if(d.blob.size>1048576){missed++;continue}
+                  d.text=await d.blob.text();
+                }
+                add(d,db);
+              }catch{missed++}
+            }
+          }catch{missed++}
+        }
+      }
+      state.registry=registry;state.identity=identity||'Dual';unavailable=missed;
+      return registry;
+    })().finally(()=>serial=null);
+    return serial;
+  }
+  function related(q){
+    return correlate(q).filter(x=>x.overlap>0).map(r=>({...r,snippet:makeSnippet(r.doc,q)}));
+  }
+  return Object.freeze({scan,related,terms:meaningfulTokens,split:splitSentences,get registry(){return state.registry},get unavailable(){return unavailable}});
+})();
+
+  function sentenceEnd(text, index) {
+    const ch = text[index];
+    if (ch !== "." && ch !== "!" && ch !== "?" && ch !== "…") return false;
+
+    const prev = text[index - 1] || "";
+    const next = text[index + 1] || "";
+
+    // Não quebra números decimais ou seções (ex: 3.1, 3.2)
+    if (/\d/.test(prev) && /\d/.test(next)) return false;
+
+    // Não quebra URLs ou extensões de arquivo (ex: youtube.com, arquivo.mp3)
+    if (ch === "." && /[a-zA-Z0-9_-]/.test(prev) && /[a-zA-Z0-9_-]/.test(next)) return false;
+
+    // Não quebra reticências (...) no meio
+    if (ch === "." && (prev === "." || next === ".")) return false;
+
+    return true;
+  }
+
+  function isStructuralLine(line) {
+    const trimmed = line.trim();
+    if (!trimmed) return false;
+    return (
+      /^#{1,6}\s/.test(trimmed) ||           // Títulos Markdown (#, ##)
+      /^::[a-zA-Z]+/.test(trimmed) ||        // Callouts (::info, ::success)
+      /^(\[\[btn:|\[\s*[💬✨])/.test(trimmed) || // Botões e links de ação
+      /^([-*•✔]\s|\d+\.\s)/.test(trimmed) || // Listas
+      /^>/.test(trimmed) ||                  // Citações
+      /^([-—⸻─_=]{3,})$/.test(trimmed)       // Separadores visuais
+    );
+  }
+
+  function classify(text) {
+    const trimmed = text.trim();
+    if (!trimmed) return "normal";
+
+    if (/^```/.test(trimmed)) return "code";
+    if (/^#{1,6}\s/.test(trimmed)) return "heading";
+    if (/^::[a-zA-Z]+/.test(trimmed)) return "callout_md";
+    if (/^([-—⸻─_=]{3,})$/.test(trimmed)) return "divider";
+
+    let i = text.length - 1;
+    while (i >= 0 && /\s/.test(text[i])) i--;
+
+    if (i < 0) return "normal";
+    if (text[i] === "?") return "question";
+    if (text[i] === "!") return "affirmation";
+
+    return "normal";
+  }
+
+  /*
+   * Mantém o texto original intacto via slice().
+   * Protege blocos de código/ASCII (```), URLs, numeração (3.1)
+   * e linhas estruturais Markdown.
+   */
+  function buildParagraphs(text) {
+    const paragraphs = [];
+    const minWords = 4;
+
+    // Divide preservando blocos cercados por ``` (ASCII / Código)
+    const segments = text.split(/(```[\s\S]*?```)/g);
+
+    for (const segment of segments) {
+      if (!segment) continue;
+
+      // Bloco ASCII / Código intacto
+      if (segment.startsWith("```") && segment.endsWith("```") && segment.length >= 6) {
+        paragraphs.push({
+          text: segment,
+          type: "code",
+          isStructural: true
+        });
+        continue;
+      }
+
+      // Processa linha a linha para respeitar estrutura Markdown já existente
+      const lines = segment.split(/\r?\n/);
+      let buffer = "";
+
+      const flushBuffer = () => {
+        if (!buffer) return;
+        let start = 0;
+        let words = 0;
+
+        for (let i = 0; i < buffer.length; i++) {
+          if (i === 0 || /\s/.test(buffer[i - 1])) {
+            if (!/\s/.test(buffer[i])) words++;
+          }
+
+          if (!sentenceEnd(buffer, i)) continue;
+          if (words < minWords) continue;
+
+          // Inclui aspas de fechamento coladas à pontuação (ex: .” ou !”)
+          let end = i + 1;
+          while (end < buffer.length && /["”'’)\]]/.test(buffer[end])) {
+            end++;
+          }
+
+          const original = buffer.slice(start, end);
+          if (original.trim()) {
+            paragraphs.push({
+              text: original,
+              type: classify(original),
+              isStructural: false
+            });
+          }
+
+          start = end;
+          words = 0;
+        }
+
+        if (start < buffer.length) {
+          const remaining = buffer.slice(start);
+          if (remaining.trim()) {
+            paragraphs.push({
+              text: remaining,
+              type: classify(remaining),
+              isStructural: false
+            });
+          }
+        }
+
+        buffer = "";
+      };
+
+      for (let idx = 0; idx < lines.length; idx++) {
+        const line = lines[idx];
+        const withNewline = idx < lines.length - 1 ? line + "\n" : line;
+
+        if (isStructuralLine(line)) {
+          flushBuffer();
+          paragraphs.push({
+            text: line,
+            type: classify(line),
+            isStructural: true
+          });
+        } else if (!line.trim()) {
+          flushBuffer();
+        } else {
+          buffer += withNewline;
+        }
+      }
+
+      flushBuffer();
+    }
+
+    if (!paragraphs.length && text.length) {
+      paragraphs.push({
+        text,
+        type: classify(text),
+        isStructural: false
+      });
+    }
+
+    return paragraphs;
+  }
+
+  /* =========================================================
+     GERAÇÃO DE TÍTULOS
+     ========================================================= */
+
+function microfractal(text){
+ const lines=String(text||'').replace(/\r\n?/g,'\n').split('\n'),out=[];
+ let plain=[],heading='',struct=[],kind='',fence='';
+ function flushPlain(){if(!plain.length)return;const raw=plain.join('\n').trim();plain=[];if(!raw)return;if(/(?:https?:\/\/|www\.|\[\[|\]\(|`)/i.test(raw)){out.push((heading?heading+'\n\n':'')+raw);heading='';return;}
+   const paras=buildParagraphs(raw).map(p=>p.text.trim()).filter(Boolean);
+   for(const p of paras){out.push((heading?heading+'\n\n':'')+p);heading=''}
+ }
+ function flushStruct(){if(!struct.length)return;out.push((heading?heading+'\n\n':'')+struct.join('\n').trim());heading='';struct=[];kind=''}
+ const type=line=>/^\s*(?:[-*+]\s+)?\|.*\|\s*$/.test(line)?'table':/^\s*(?:[-*+]\s+|\d+\.\s+)/.test(line)?'list':/^\s*>/.test(line)?'quote':/^\s*::\w+/.test(line)?'callout':'';
+ for(let li=0;li<lines.length;li++){const line=lines[li];
+   if(kind==='code'){struct.push(line);const closing=line.match(/^\s*(`{3,}|~{3,})\s*$/);if(closing&&closing[1][0]===fence[0]&&closing[1].length>=fence.length)flushStruct();continue}
+   const opening=line.match(/^\s*(`{3,}|~{3,})/);if(opening){flushPlain();flushStruct();kind='code';fence=opening[1];struct=[line];continue}
+   if(/^\s*#{1,6}\s+/.test(line)){flushPlain();flushStruct();if(heading)out.push(heading);heading=line.trim();continue}
+   if(!line.trim()){flushPlain();flushStruct();continue}
+   const t=(line.includes('|')&&(kind==='table'||/^\s*\|?\s*:?-{3,}:?\s*\|/.test(lines[li+1]||'')))?'table':type(line);
+   if(t){flushPlain();if(kind&&kind!==t)flushStruct();kind=t;struct.push(line);continue}
+   if(kind&&/^\s{2,}\S/.test(line)&&kind==='list'){struct.push(line);continue}
+   flushStruct();plain.push(line);
+ }
+ flushPlain();flushStruct();if(heading)out.push(heading);
+ return out.filter(s=>s.trim());
+}
+function structuredPart(s){return /\n\s*\|?\s*:?-{3,}:?\s*\|/.test(s)|| /^\s*(?:#{1,6}\s|[-*+]\s+|\d+\.\s+|>|::\w+|\||```|~{3,})/m.test(s)}
+
+
+// Repeated sequence keeps order and repetitions (unlike the ranking term set).
+const normalize=s=>norm(s).replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+const sequence=s=>String(norm(s)).match(/[\p{L}\p{N}]+/gu)?.filter(w=>DomriiMemory.terms(w).length>0||/^(?:nao|nem|nunca|not|no|\d+)$/i.test(w))||[];
+const setOf=s=>new Set(sequence(s));
+const countOverlap=(a,b)=>[...a].filter(w=>b.has(w));
+function consecutive(a,b){
+  const index=new Map();
+  b.forEach((w,i)=>{if(!index.has(w))index.set(w,[]);index.get(w).push(i)});
+  let max=0;
+  for(let i=0;i<a.length;i++){for(const j of index.get(a[i])||[]){let n=0;while(a[i+n]!==undefined&&a[i+n]===b[j+n])n++;if(n>max)max=n}}
+  return max;
+}
+const truthMarkers=s=>String(norm(s)).match(/\b(?:nao|nunca|nem|not|never|\d+(?:[.,]\d+)?)\b/g)?.sort().join(' ')||'';
+function signature(text){const structural=structuredPart(text)||/https?:\/\/|www\.|\]\(|`/.test(text);return {text,structural,fingerprint:structural?'raw:'+text:normalize(text),seq:sequence(text),terms:setOf(text),truth:truthMarkers(text)}}
+function duplicates(a,b){
+  if(a.fingerprint===b.fingerprint)return true;
+  if(a.truth!==b.truth)return false;
+  // Distinct tables/code/URLs are not merged by lexical similarity.
+  if(a.structural||b.structural)return false;
+  const min=Math.min(a.seq.length,b.seq.length),max=Math.max(a.seq.length,b.seq.length);
+  if(!min)return false;
+  const common=countOverlap(a.terms,b.terms).length;
+  const coverage=common/Math.max(a.terms.size,b.terms.size);
+  if(coverage<.60||min/max<.60)return false;
+  const run=consecutive(a.seq,b.seq);
+  // A five-word copied sequence alone is insufficient if most of the longer
+  // evidence is new. Short passages require majority overlap on both sides.
+  return (run>=5&&run/min>=.6&&coverage>=.60&&min/max>=.60)||
+    (min<5&&common>=2&&coverage>=.65&&run>=2&&min/max>=.65);
+}
+// 3697: split unusually long prose without dropping words. Prefer comma
+// boundaries around the 39/78-word range; preserve original character slices.
+function fragments3697(text){
+  const out=[];
+  for(const piece of microfractal(text)){
+    if(structuredPart(piece)||/https?:\/\/|www\.|\[\[|\]\(|`|^\s*~{3,}/m.test(piece)){out.push(piece);continue}
+    const words=[...piece.matchAll(/\S+/g)];if(words.length<=78){out.push(piece);continue}
+    let start=0,i=0;
+    while(i<words.length){
+      let end=Math.min(i+78,words.length);
+      if(end<words.length){
+        for(let k=end-1;k>=i+39;k--)if(/[,;:]$/.test(words[k][0])){end=k+1;break}
+      }
+      const stop=end===words.length?piece.length:words[end].index;
+      out.push(piece.slice(start,stop).trim());
+      i=end;start=stop;
+    }
+  }
+  return out.filter(Boolean);
+}
+function localMatch(q,continuing=false){
+  const carry=/^(continue|continua|mais|prossiga)[.!?]*$/i.test(q.trim());
+  const follow=continuing||carry,query=carry?(state.query||q):q;
+  const primary=new Set(DomriiMemory.terms(query));state.more=false;if(!primary.size)return [];
+  const prior=follow?state.used.map(signature):[];
+  const querySig=signature(q),registry=sourceList(),candidates=[],frequency=new Map();
+  const seen=new Set();
+  for(const doc of registry){
+    const termsDoc=new Set();
+    for(const piece of fragments3697(doc.text).slice(0,200)){
+      const text=String(piece).trim();if(text.length<12)continue;
+      const cand=signature(text);if(!cand.terms.size||seen.has(cand.fingerprint)||cand.fingerprint===querySig.fingerprint)continue;
+      seen.add(cand.fingerprint);cand.terms.forEach(w=>termsDoc.add(w));candidates.push({...cand,doc});
+    }
+    termsDoc.forEach(w=>frequency.set(w,(frequency.get(w)||0)+1));
+  }
+  const weight=w=>1+Math.log((registry.length+1)/((frequency.get(w)||0)+1));
+  const score=arr=>arr.reduce((n,w)=>n+weight(w),0);
+  const selected=[],chosen=[],anchors=new Set([...primary,...(follow?state.anchors:[])]);
+  const available=candidates.filter(c=>!prior.some(x=>duplicates(x,c)));
+  const eligible=c=>!selected.some(x=>duplicates(x,c));
+  let firstScore=0;
+  while(chosen.length<3){
+    let best=null,bestScore=0;
+    for(const c of available){
+      if(!eligible(c))continue;
+      const hit=countOverlap(primary,c.terms),bridge=countOverlap(anchors,c.terms).filter(w=>!primary.has(w));
+      if(!hit.length&&(!(chosen.length||follow)||bridge.length<2))continue;
+      const sameDoc=selected.filter(x=>x.doc===c.doc).length;
+      const value=(3*score(hit)+1.5*score(bridge))/(1+sameDoc*.45);
+      if(value>bestScore){best={...c,hit,bridge};bestScore=value}
+    }
+    if(!best||chosen.length&&bestScore<firstScore*.32)break;
+    if(!chosen.length)firstScore=bestScore;
+    const pool=[...selected,...prior];let nearest=null,shared=[];
+    for(const x of pool){const common=countOverlap(best.terms,x.terms);if(common.length>shared.length){shared=common;nearest=x}}
+    const novelty=1-shared.length/Math.max(best.terms.size,1),parentIndex=selected.findIndex(x=>x===nearest);
+    const kind=!nearest||shared.length<2||novelty>=.75?'card':novelty>=.4?'paragraph':'nested';
+    chosen.push({title:best.doc.title,origin:best.doc.origin,tags:best.doc.tags,text:best.text,hit:best.hit,bridge:best.bridge,score:bestScore,
+      canone:['pai','filho','espirito'][chosen.length%3],triade:['corpo','mente','espirito'][chosen.length%3],
+      relation:{kind,parent:parentIndex>=0?parentIndex:null,previous:!!nearest&&parentIndex<0,novelty:Number(novelty.toFixed(3)),shared,reason:kind==='card'?'new-topic':kind==='paragraph'?'related-new-evidence':'related-expansion'}});
+    selected.push(best);best.terms.forEach(w=>anchors.add(w));
+  }
+  state.query=query;
+  state.used=[...prior.map(x=>x.text),...selected.map(x=>x.text)].slice(-300);
+  state.anchors=[...anchors].slice(-1000);
+  state.more=available.some(c=>eligible(c)&&(countOverlap(primary,c.terms).length||countOverlap(anchors,c.terms).filter(w=>!primary.has(w)).length>=2));
+  return chosen;
+}
+
+const KEY='domrii-local-memory-d7:documents';
+let sessionImports=[];
+let tail=Promise.resolve();
+function readSaved(){try{const a=JSON.parse(get(KEY)||'[]');return Array.isArray(a)?a:[]}catch{return[]}}
+async function importFiles(files){
+  let count=0, skipped=0;
+  const all=[...readSaved(),...sessionImports],seen=new Set(all.map(d=>String(d.title||d.name)+'|'+String(d.text||d.content)));
+  for(const f of Array.from(files||[]).slice(0,24)){
+    if(f.size>1048576||!/\.(?:md|txt|html?|json)$/i.test(f.name)){skipped++;continue}
+    try{
+      const raw=await f.text();
+      if(!raw.trim()){skipped++;continue}
+      const k=f.name+'|'+raw;
+      if(seen.has(k))continue;
+      seen.add(k);all.push({title:f.name,text:raw,updatedAt:Date.now()});count++;
+    }catch(_){skipped++}
+  }
+  let persisted=true;
+  try{localStorage.setItem(KEY,JSON.stringify(all));sessionImports=[]}
+  catch(_){sessionImports=all;persisted=false}
+  return {count,skipped,persisted};
+}
+function respond(result,status=200){return new Response(JSON.stringify(result),{status,headers:{'Content-Type':'application/json; charset=utf-8'}})}
+async function fetchLocal(input,init={}){
+  if(init.signal?.aborted)throw new DOMException('Abortado','AbortError');
+  const path=String(typeof input==='string'?input:input?.url||'');
+  if(!/^(?:metalux:\/\/local)?\/v1\/chat\/completions$/.test(path))return respond({error:{message:'Rota local desconhecida'}},404);
+  const method=String(init.method||input?.method||'GET').toUpperCase();
+  if(method!=='POST')return respond({error:{message:'Use POST'}},405);
+  let payload;
+  try{const raw=init.body??(typeof input?.text==='function'?await input.text():'');payload=typeof raw==='string'?JSON.parse(raw):raw;}catch(_){return respond({error:{message:'JSON inválido'}},400)}
+  const user=Array.isArray(payload?.messages)?payload.messages.filter(m=>m.role==='user').at(-1):null;
+  const query=typeof user?.content==='string'?user.content.trim():'';
+  if(!query)return respond({error:{message:'Mensagem de usuário ausente'}},400);
+  const job=async()=>{
+    if(init.signal?.aborted)throw new DOMException('Abortado','AbortError');
+    const local=payload.local_context||{};
+    const extra=[...sessionImports];
+    let activated=null;
+    try{const q=window.MetaPulsoCatalog?.active();if(q?.record)activated=q.record;}catch(_){}
+    if(activated)extra.push({title:activated.nome,text:activated.frase+'\n\n'+activated.prompt});
+    if(local.trainingActive!==false && typeof local.training==='string'&&local.training.trim()){
+      extra.push({title:String(local.trainingTitle||'Treinamento ativo'),text:local.training});
+    }
+    // The only current training text is explicitly supplied by the caller, never remote history or keys.
+    await DomriiMemory.scan(extra,get('di_userName')||'Dual',true);
+    if(init.signal?.aborted)throw new DOMException('Abortado','AbortError');
+    let rows=localMatch(query,!!local.continuing);
+    const docs=sourceList().length;
+    if(!rows.length&&!local.continuing&&activated&&/^(oi[, !]*dual|ol[aá]|oi)[.! ]*$/i.test(query)){
+      rows=[{title:activated.nome,origin:'MetaPulso · '+activated.key,text:activated.frase,hit:[],bridge:[],canone:'pai',triade:'corpo'}];
+    }
+    const continuing=!!local.continuing||/^(continue|continua|mais|prossiga)[.!?]*$/i.test(query);
+    let content=rows.map(r=>r.text).join('\n\n');
+    if(!content){
+      content=continuing?'Não há um novo trecho correlacionado nessa memória.':/^(oi[, !]*dual|ol[aá]|oi)[.! ]*$/i.test(query)?'Oi, Dual. '+(docs?'Tenho '+docs+' documento(s) disponíveis. Pergunte sobre uma memória.':'Importe uma memória ou treinamento para conversar localmente.'):'Não encontrei uma correlação textual nas memórias locais. Importe ou ative um documento relacionado.';
+    }
+    return respond({id:'metalux-local-'+Date.now(),object:'chat.completion',created:Math.floor(Date.now()/1000),model:'metalux-local-d7',choices:[{index:0,message:{role:'assistant',content},finish_reason:'stop'}],metalux:{local:true,documents:docs,unavailable:DomriiMemory.unavailable,cards:rows.map(({title,origin,text,hit,bridge,canone,triade,relation})=>({title,origin,text,hit,bridge,canone,triade,relation:relation||{kind:"card",parent:null,novelty:1,shared:[]}})),matched:rows.length,more:!!state.more,structure:{mode:"3697",maxCards:3,adaptive:true}}});
+  };
+  const run=tail.then(job,job);
+  tail=run.catch(()=>{});
+  return run;
+}
+window.MetaLuxLocal=Object.freeze({version:'D7',endpoint:'metalux://local/v1/chat/completions',fetch:fetchLocal,importFiles,reset(){state={used:[],query:"",anchors:[]}}});
+})();
+</script><script id="np-local-pulse-bridge">(()=>{'use strict';let busy=false;window.addEventListener('metalux:pulse',async e=>{const d=e.detail;if(!d?.row||!d.text||busy)return;e.preventDefault();busy=true;
+const row=d.row,box=document.createElement('details');box.open=true;box.className='np-local-pulse';const summary=document.createElement('summary');summary.textContent='Pulso em expansão';const body=document.createElement('div');body.textContent='Buscando…';box.append(summary,body);row.append(box);
+try{const response=await MetaLuxLocal.fetch('/v1/chat/completions',{method:'POST',body:JSON.stringify({messages:[{role:'user',content:d.text}],local_context:{continuing:true}})});const result=await response.json();if(result.metalux?.matched&&window.NebulaMonada){body.replaceChildren(NebulaMonada.render(result.choices[0].message.content,{single:true}));}else body.textContent=result.choices?.[0]?.message?.content||'Sem nova correlação.';}catch(error){body.textContent=error.message||'Pulso indisponível';}finally{busy=false}
+});})();</script><style>#libCard .np-local-pulse{margin-top:8px;min-width:0;overflow-wrap:anywhere}#libCard .np-local-pulse summary{font-size:11px;cursor:pointer}</style><style id="np-outline-library-v2">
+
+/* Outline Idle + Library · visual only, frozen original assets */
+#libCard,#libCard.is-collapsed{
+  position:fixed!important;left:auto!important;right:0!important;
+  top:var(--lib-drawer-top)!important;bottom:var(--lib-drawer-bottom)!important;
+  width:var(--lib-drawer-w)!important;max-height:none!important;
+  --lib-handle-w:46px!important;padding:0!important;overflow:hidden!important;
+  opacity:1!important;
+}
+html[data-theme] #libCard{background:transparent!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important}
+#libCard > .np-lib-scroll{
+  position:absolute;inset:0 0 0 var(--lib-handle-w);
+  margin:0!important;padding:14px;overflow:auto;overflow-x:hidden;overscroll-behavior:contain;
+  min-width:0;min-height:0;box-sizing:border-box;border-radius:18px 0 0 18px;
+  background:var(--ns-panel);color:var(--ns-ink);
+  scrollbar-width:thin;-webkit-overflow-scrolling:touch;
+}
+#libCard:not(.is-open)>.np-lib-scroll{visibility:hidden;pointer-events:none;overflow:hidden}
+#libCard.is-open>.np-lib-scroll{visibility:visible;pointer-events:auto}
+#libCard .lib-drawer-handle,#libCard.is-open .lib-drawer-handle{
+  position:absolute!important;left:0!important;top:50%!important;transform:translateY(-50%)!important;
+  width:var(--lib-handle-w)!important;height:132px!important;
+  border:0!important;border-radius:0 19px 19px 0!important;
+  background:linear-gradient(180deg,rgba(122,87,255,.95),rgba(92,198,255,.95))!important;
+  color:white!important;box-shadow:0 8px 20px #18284a36!important;
+}
+#libCard .lib-drawer-handle::before{content:none!important}
+#libCard .lib-drawer-handle span{font-size:11px;opacity:1!important;color:#fff!important;text-shadow:0 1px 4px #23355060}
+#libCard.is-open .lib-drawer-handle{background:linear-gradient(180deg,rgba(122,87,255,.88),rgba(92,198,255,.88))!important}
+#libCard.is-open.is-collapsed .row,#libCard.is-open.is-collapsed .i-row{display:flex!important}
+#libCard.is-open.is-collapsed :is(#usageVal,#countInfo){display:inline!important}
+#libCard #libToggleBtn{position:static;margin:0 0 8px;color:var(--ns-ink);background:transparent}
+#libCard .np-lib-scroll :is(.item,.nv-doc-card,.nv-beauty-preview,.card){min-width:0}
+#libCard .np-lib-scroll #items>.item{min-width:min(84%,270px);flex-basis:min(84%,270px)}
+#libCard .np-lib-scroll .nv-doc-card{width:100%;min-width:0;box-sizing:border-box}
+html:is([data-theme=day],[data-theme=light]) #libCard .np-lib-scroll{
+ background:linear-gradient(145deg,#f9fbfe,#edf3f8)!important;color:#1b2c3c!important;
+ --ns-ink:#1b2c3c;--ns-muted:#3f566b;--ns-panel:#f9fbfd;--ns-edge:#67839b55;
+}
+html:is([data-theme=day],[data-theme=light]) #libCard .np-lib-scroll :is(.item,.nv-doc-card,.nv-beauty-preview,.settings,.chip,.card,.ns-monada-block){
+ background:#f7faff!important;color:#1b2c3c!important;border-color:#7890a533!important;
+}
+html:is([data-theme=day],[data-theme=light]) #libCard .np-lib-scroll :is(.name,.size,.item-snippet,.page-badge,.muted,h2,h3,p,li,span,button,select,input,td,th,label){color:#25374b!important}
+html:is([data-theme=day],[data-theme=light]) #libCard .np-lib-scroll :is(button,select,input){border-color:#7890a54d!important}
+#libCard [data-np-selected],#nebulaSarauTrack [data-np-selected],#nsCopy [data-np-selected],#nebulaDeckBody [data-np-selected]{outline:1px solid var(--kob-voice-primary,#81d8d0)!important;outline-offset:1px}
+#nebulaSliceDialog #nsMode{inline-size:32px;min-width:32px;block-size:40px;padding:2px!important;border-radius:999px!important}
+#npPlayerFold{display:inline-grid;place-items:center;flex:none;width:30px;height:30px;min-height:0;margin:0;padding:0;border-radius:50%;font-size:14px}
+#playerDock.np-folded .player-wrap>.player-top{display:flex!important;justify-content:center;padding:0!important;min-height:0!important}
+#playerDock.np-folded .player-top>:not(.nq-actions),#playerDock.np-folded .nq-actions>:not(#npPlayerFold){display:none!important}
+#playerDock.np-folded .nq-actions{display:flex!important;padding:0!important;min-height:0!important;background:transparent!important;border:0!important}
+#playerDock.np-folded .player-wrap{padding:0!important;min-height:0!important}
+#playerDock.np-folded{min-height:0!important;padding:0!important}
+#libCard #nebulaVaultPanel{border-radius:18px;padding:8px;background:color-mix(in srgb,var(--ns-panel) 92%,var(--ns-ink));margin:6px 0}
+@media(max-width:560px){#libCard,#libCard.is-collapsed{--lib-handle-w:42px!important}}
+</style><style id="np-detail-polish-d7">
+#npMainHeader #npThemeDot {
+  display: grid;
+  place-items: center;
+  position: relative;
+  inline-size: 30px;
+  block-size: 30px;
+  min-inline-size: 30px;
+  min-block-size: 30px;
+  padding: 0;
+  border-radius: 50%;
+  flex: none;
+  margin-inline: 3px;
+}
+#npMainHeader #npThemeDot svg { width: 14px; height: 14px; }
+#npMainHeader #npThemeDot[data-dot-mode="night"] {
+  color: #a5b4fc !important;
+  background: radial-gradient(circle at 30% 30%, rgba(99,102,241,.24), rgba(15,23,42,.55)) !important;
+  border-color: rgba(165,180,252,.34) !important;
+}
+#npMainHeader #npThemeDot[data-dot-mode="day"] {
+  color: #f59e0b !important;
+  background: radial-gradient(circle at 30% 30%, rgba(253,224,71,.38), rgba(255,255,255,.85)) !important;
+  border-color: rgba(245,158,11,.42) !important;
+}
+#npMainHeader #npThemeDot[data-dot-mode="sunset"] {
+  color: #fb7185 !important;
+  background: radial-gradient(circle at 30% 30%, rgba(251,146,60,.34), rgba(76,29,149,.55)) !important;
+  border-color: rgba(251,113,133,.44) !important;
+}
+#npMainHeader #npThemeDot::before {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--kob-voice-primary, var(--ns-accent)) 28%, transparent);
+  pointer-events: none;
+}
+#npMainHeader #npThemeDot::after {
+  content: "";
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--kob-voice-primary, var(--ns-accent));
+  pointer-events: none;
+}
+
+/* Δ7 · últimos detalhes. Inversão da cápsula sem mover a gaveta, nem alterar motor. */
+#libCard,#libCard.is-collapsed{--lib-handle-w:40px!important}
+@media(max-width:560px){#libCard,#libCard.is-collapsed{--lib-handle-w:38px!important}}
+#libCard .lib-drawer-handle,#libCard.is-open .lib-drawer-handle{border-radius:19px 0 0 19px!important}
+#npMainHeader{gap:8px}
+#npMainHeader #npThemeDot{margin-inline:0;flex:none}
+#npMainHeader .brand{min-width:0;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+@media(max-width:350px){#npMainHeader{gap:6px;padding-inline:10px}#npMainHeader #listenBtn{padding:8px 12px;font-size:13px}}
+/* botão sem moldura visual; área de toque permanece separada do desenho. */
+html[data-theme] #playerDock #npPlayerFold{
+ width:24px!important;min-width:24px!important;max-width:24px!important;
+ height:28px!important;min-height:28px!important;padding:0!important;margin:0!important;
+ display:inline-grid!important;place-items:center;background:transparent!important;border:0!important;box-shadow:none!important;
+ border-radius:50%!important;position:relative;font-size:0!important;line-height:0!important;
+}
+#npPlayerFold::before{content:"";width:7px;height:7px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);opacity:.6;transition:transform .14s ease;pointer-events:none}
+#npPlayerFold[aria-expanded=false]::before{transform:rotate(225deg)}
+#npPlayerFold:focus-visible::before,#npPlayerFold:active::before{opacity:1}
+#nebulaSarauTrack .ns-monada-block[data-ns-speaking=true]{outline:1px solid var(--ns-accent,#81d8d0);outline-offset:-1px}
+#nebulaSarauTrack .ns-monada-block{cursor:pointer}
+</style></body></html>
 
